@@ -1,0 +1,31 @@
+/**
+ * App icon set, built on Lucide (https://lucide.dev, ISC license).
+ *
+ * Import icons from here instead of from "lucide-react-native" directly so the
+ * whole app uses the same icon for the same action.
+ *
+ *   import { SaveIcon, LikeIcon } from "../components/icons"; // path relative to src/app
+ *   <LikeIcon size={24} color="#e11d48" />
+ *
+ * Every icon accepts Lucide props: size, color, strokeWidth, fill, etc.
+ * A "filled" state (e.g. liked / saved) can be shown with fill={color}.
+ */
+export {
+  Bookmark as SaveIcon,
+  Plus as CreateStoryIcon,
+  Check as CheckIcon,
+  User as UserIcon,
+  House as HomeIcon,
+  Heart as LikeIcon,
+  Bell as NotificationIcon,
+  ChevronLeft as BackIcon,
+  ImagePlus as UploadPhotoIcon,
+  Mic as MicIcon,
+  MessageSquare as CommentIcon,
+  Pause as PauseIcon,
+  Square as StopRecordingIcon,
+  NotebookPen as NotesIcon,
+  Trash as TrashIcon,
+} from "lucide-react-native";
+
+export type { LucideIcon, LucideProps as IconProps } from "lucide-react-native";
