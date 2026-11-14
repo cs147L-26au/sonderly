@@ -1,11 +1,13 @@
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { colors } from "../constants/colors";
-import { spacing } from "../constants/spacing";
+import { radius, spacing } from "../constants/spacing";
+import { THEMES, type Theme } from "../constants/themes";
 import { typography } from "../constants/typography";
 import { getMyProfile, type Profile } from "../data/profiles";
+import { getRandomPrompt, type Prompt } from "../data/prompts";
 import { ensureSignedIn } from "../lib/supabase";
 
 type State =
@@ -59,9 +61,69 @@ export default function HomeScreen() {
         <>
           <Text style={typography.h2}>Welcome, @{state.profile.username}</Text>
           <Text style={[typography.body, { textAlign: "center", color: colors.blush }]}>
-            You're signed in. Story screens come next.
+            Pick a theme to get a prompt.
           </Text>
+          <PromptCheck />
         </>
+      )}
+    </View>
+  );
+}
+
+// Temporary check for Chunk 2: fetch a random prompt for the chosen theme.
+function PromptCheck() {
+  const [theme, setTheme] = useState<Theme | null>(null);
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function load(next: Theme) {
+    const excludeId = next === theme ? prompt?.id : undefined;
+    setTheme(next);
+    setMessage(null);
+    try {
+      const p = await getRandomPrompt(next, excludeId);
+      setPrompt(p);
+      if (!p) setMessage("No prompts for this theme yet.");
+    } catch (e) {
+      setPrompt(null);
+      setMessage(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <View style={{ gap: spacing.md, alignSelf: "stretch", marginTop: spacing.lg }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: spacing.xs }}>
+        {THEMES.map((t) => {
+          const selected = t.id === theme;
+          return (
+            <Pressable
+              key={t.id}
+              onPress={() => load(t.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              style={{
+                paddingVertical: spacing.xs,
+                paddingHorizontal: spacing.md,
+                borderRadius: radius.full,
+                backgroundColor: selected ? colors.daffodil : colors.dusk,
+              }}
+            >
+              <Text style={[typography.button, { color: selected ? colors.plum : colors.white }]}>
+                {t.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {(prompt || message) && (
+        <View style={{ backgroundColor: colors.white, borderRadius: radius.md, padding: spacing.md, gap: spacing.xs }}>
+          <Text style={[typography.h3, { color: colors.plum }]}>{prompt?.question ?? message}</Text>
+          {prompt && (
+            <Text style={[typography.body, { color: colors.dusk }]}>
+              Tap the theme again for another question.
+            </Text>
+          )}
+        </View>
       )}
     </View>
   );

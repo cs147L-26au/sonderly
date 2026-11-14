@@ -66,6 +66,7 @@
   <tr><td>The 6 themes are a fixed list (Postgres enum).</td><td>Prompts can't have a misspelled or unknown theme. Colors and icons for each theme live in the app code.</td></tr>
   <tr><td>Transcripts are made automatically after a story is posted. A Supabase Edge Function (a small server function) sends the recording to a speech-to-text service and saves the text on the story.</td><td>Works the same on iPhone and Android, and users don't wait for it before posting. Transcripts make stories readable for people who can't listen, and searchable later.</td></tr>
   <tr><td>Voice and text comments share one <code>comments</code> table. Each comment has a kind: a voice comment must have a recording, a text comment must have written text.</td><td>All comments on a story show in one list, in order, and notifications work the same for both.</td></tr>
+  <tr><td>Speaking notes are not stored. Users can write notes before recording and open them while recording, but the notes stay on the phone and are thrown away after posting.</td><td>Notes are a private memory aid for the person recording, not part of the story. Nobody else ever sees them.</td></tr>
   <tr><td>Saved stories are private.</td><td>Only you can see what you saved.</td></tr>
   <tr><td>Audio and photos go in Supabase Storage. Tables store only the file path.</td><td>Databases are bad at storing big files; Storage is built for it.</td></tr>
   <tr><td>Notifications are created automatically by the database when a comment is added.</td><td>The app can never forget to send one.</td></tr>
@@ -105,7 +106,6 @@
   <tr><td>duration_seconds</td><td>number</td><td>No</td><td>Length of the recording, for the player.</td></tr>
   <tr><td>transcript</td><td>text</td><td>No</td><td>The written text of the recording. Empty until transcription finishes.</td></tr>
   <tr><td>transcript_status</td><td>pending, ready or failed</td><td>Yes</td><td>Starts as pending when the story is posted. The app shows "Transcript coming soon" while pending.</td></tr>
-  <tr><td>notes</td><td>text</td><td>No</td><td>Written notes that go with the story.</td></tr>
   <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When it was posted. Used to sort a Galaxy.</td></tr>
 </table>
 

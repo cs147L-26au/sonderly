@@ -1,0 +1,181 @@
+IMPLEMENTATION PLAN: DATA MODELS
+Backend: Supabase · Data models: docs/data-models.html
+Last updated: November 13, 2026
+
+Each chunk ends with a check you can do before moving on.
+Each chunk gets its own commit, so it's easy to review or undo.
+
+Sign-in approach: anonymous sign-in. When the app opens, each phone quietly
+gets a real user account with no email or password; the user only picks a
+username. This lets the "who can see and change what" rules work from day
+one. Real sign-in (email or Apple) can be added later, and those accounts
+can be upgraded without losing anyone's stories.
+
+ORDER
+  0 -> 1 -> 2 must go first, in that order.
+  3 comes before 4.
+  5, 6 and 7 can happen in any order after 3.
+
+STATUS
+  [x] Chunk 0  Connect the app to Supabase
+  [x] Chunk 1  Users and usernames
+  [x] Chunk 2  Themes, prompts and stories
+  [~] Chunk 3  Posting a story            (SQL run + tested; postStory() written)
+  [ ] Chunk 4  Galaxy                     (no SQL needed; getGalaxy() to write)
+  [~] Chunk 5  Comments and notifications (SQL run + tested; data functions to write)
+  [~] Chunk 6  Reactions and saved stories(SQL run + tested; data functions to write)
+  [~] Chunk 7  Transcripts                (trigger SQL run + tested; function to write)
+
+  Screens are built separately by the team; these chunks cover data only.
+  Speaking notes are NOT stored: they stay on the phone and are discarded
+  after posting.
+
+
+---------------------------------------------------------------------
+CHUNK 0: CONNECT THE APP TO SUPABASE                          [done]
+---------------------------------------------------------------------
+You
+  - Create the Supabase project and copy the URL and publishable key.
+  - Turn on anonymous sign-in:
+    Authentication -> Sign In / Providers -> Allow anonymous sign-ins.
+
+Built
+  - Packages: @supabase/supabase-js, AsyncStorage, URL polyfill.
+  - src/lib/supabase.ts: the one Supabase connection, plus
+    ensureSignedIn(), which creates an account on first launch and
+    reuses it after that.
+  - .env (git-ignored) holds EXPO_PUBLIC_SUPABASE_URL and
+    EXPO_PUBLIC_SUPABASE_KEY.
+  - supabase/migrations/ folder for database changes.
+  - Temporary home screen that shows whether the app connected.
+
+Check
+  - Run `npx expo start --clear` and open the app in Expo Go.
+  - The terminal shows "Signed in to Supabase as <id>".
+  - Supabase dashboard -> Authentication -> Users shows an Anonymous
+    user with the same id.
+  - Close and reopen the app: the id stays the same.
+
+
+---------------------------------------------------------------------
+CHUNK 1: USERS AND USERNAMES
+---------------------------------------------------------------------
+Build
+  - Migration: profiles table (id, unique username, bio, galaxy_name,
+    galaxy_description, created_at). No real names, no photos.
+  - Rules: anyone signed in can see profiles; only the owner can
+    change their own.
+  - A "pick a username" screen shown the first time the app opens.
+
+Check
+  - Pick a username; it appears in the Supabase dashboard.
+  - A second phone can't take the same username.
+
+
+---------------------------------------------------------------------
+CHUNK 2: THEMES, PROMPTS AND STORIES
+---------------------------------------------------------------------
+Build
+  - Migration: the 6-theme list (Food, Music, Beliefs, Dance, Fashion,
+    Heritage), plus prompts, stories (including transcript and
+    transcript_status) and pictures tables, with their rules and
+    indexes.
+  - Generate TypeScript types from the database, so the code always
+    matches the tables.
+  - Draft 3 example prompts per theme.
+
+You
+  - Review the prompts or replace them with your own.
+
+Check
+  - Prompts show up in the dashboard.
+  - The app can fetch a prompt for a chosen theme.
+
+
+---------------------------------------------------------------------
+CHUNK 3: POSTING A STORY (RECORDING AND PHOTOS)
+---------------------------------------------------------------------
+Build
+  - Storage buckets: story-audio and story-pictures, owner-only upload.
+  - Data functions: createStory() uploads the audio, then saves the
+    story; addPictures() uploads and saves photos in order.
+  - Recording with expo-audio and photo picking with
+    expo-image-picker (both work in Expo Go).
+
+Check
+  - Record an answer on your phone and add 2 photos.
+  - The story, its files and the photos (in the right order) all
+    appear in Supabase.
+
+
+---------------------------------------------------------------------
+CHUNK 4: GALAXY
+---------------------------------------------------------------------
+Build
+  - getGalaxy(userId): loads a profile plus its stories, newest
+    first, each with its prompt question and cover photo.
+  - Basic Galaxy screen that plays a story when you tap it.
+
+Check
+  - Open your own Galaxy and a teammate's, and play a story.
+
+
+---------------------------------------------------------------------
+CHUNK 5: COMMENTS AND NOTIFICATIONS
+---------------------------------------------------------------------
+Build
+  - Migration: comments table (voice or text). The database requires
+    a recording for voice comments and text for text comments.
+  - comment-audio storage bucket.
+  - notifications table, plus a database trigger that creates one
+    for each new comment (none for comments on your own story).
+  - Data functions to post, list and mark as read.
+  - Basic notifications list.
+
+Check
+  - A teammate leaves a voice comment and a text comment on your story.
+  - You get 2 notifications.
+  - Commenting on your own story creates no notification.
+
+
+---------------------------------------------------------------------
+CHUNK 6: REACTIONS AND SAVED STORIES
+---------------------------------------------------------------------
+Build
+  - Migration: reactions (heart, smile, sparkles; one per user per
+    story) and saved_stories (private to each user).
+  - Toggle functions for reactions and the bookmark.
+  - Saved screen.
+
+Check
+  - Changing your reaction replaces it.
+  - Tapping the bookmark twice unsaves the story.
+  - A teammate can't see your saved list.
+
+
+---------------------------------------------------------------------
+CHUNK 7: TRANSCRIPTS
+---------------------------------------------------------------------
+You
+  - Pick a speech-to-text service (Claude will suggest 2 or 3 with
+    free tiers).
+
+Build
+  - Supabase Edge Function that runs when a story is posted. It
+    transcribes the recording and sets transcript_status to ready or
+    failed.
+  - Show the transcript on the story screen, with "Transcript coming
+    soon" while pending and "Transcript not available" if it failed.
+
+Check
+  - Post a story; the transcript appears within a minute.
+  - A broken audio file shows "Transcript not available".
+
+
+---------------------------------------------------------------------
+LATER (NOT IN THIS PLAN)
+---------------------------------------------------------------------
+  - Real sign-in (email or Apple), upgrading the anonymous accounts.
+  - Replying to comments.
+  - Notifications for reactions.
+  - Transcripts for voice comments.

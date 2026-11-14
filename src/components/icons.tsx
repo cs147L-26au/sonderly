@@ -23,6 +23,7 @@ export {
   Mic as MicIcon,
   MessageSquare as CommentIcon,
   Pause as PauseIcon,
+  Play as PlayIcon,
   Square as StopRecordingIcon,
   NotebookPen as NotesIcon,
   Trash as TrashIcon,
