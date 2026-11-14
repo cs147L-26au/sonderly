@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data Models</title>
+<style>
+  body { font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.45; color: #1D1C1C; max-width: 820px; margin: 32px auto; padding: 0 16px; }
+  h1 { font-size: 22pt; margin-bottom: 4px; }
+  h2 { font-size: 15pt; margin-top: 32px; }
+  h3 { font-size: 12pt; margin-top: 20px; margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; }
+  th, td { border: 1px solid #BFB3BC; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #EFE8ED; }
+  code { font-family: "Courier New", monospace; }
+  .how { background: #FFF6D6; border: 1px solid #FFD43B; padding: 10px 12px; }
+</style>
+</head>
+<body>
+
+<p class="how"><b>To copy into Google Docs:</b> press Cmd+A, then Cmd+C, and paste into your doc with Cmd+V. The tables paste as real Google Docs tables. (Delete this yellow note after pasting.)</p>
+
+<h1>Data Models</h1>
+<p>Backend: Supabase (Postgres) · Draft, November 13, 2026</p>
+
+<h2>1. The big picture</h2>
+<p>Users pick a <b>Theme</b> and get a <b>Prompt</b>, a question about that theme. They answer it by telling a <b>Story</b>, which can include <b>Pictures</b>. Each Story gets a written <b>Transcript</b> automatically. Other users can leave voice or text <b>Comments</b> and <b>Reactions</b> on a Story, and <b>Save</b> their favorite Stories. Each user has a <b>Galaxy</b>, which is their collection of Stories. Users get a <b>Notification</b> when someone comments on their Story.</p>
+
+<table>
+  <tr><th>Entity</th><th>What it is</th><th>Stored as</th></tr>
+  <tr><td>User</td><td>A person using the app, known only by the username they choose. No real names or profile photos.</td><td>Table: <code>profiles</code></td></tr>
+  <tr><td>Theme</td><td>One of 6 fixed topics: Food, Music, Beliefs, Dance, Fashion, Heritage.</td><td>A fixed list (enum)</td></tr>
+  <tr><td>Prompt</td><td>A question we write for a theme, e.g. "What dish reminds you of home?". Users answer it with a story.</td><td>Table: <code>prompts</code></td></tr>
+  <tr><td>Story</td><td>A user's recorded answer to one prompt.</td><td>Table: <code>stories</code></td></tr>
+  <tr><td>Transcript</td><td>The written text of a story's recording, made automatically by speech-to-text.</td><td>Fields on <code>stories</code></td></tr>
+  <tr><td>Picture</td><td>A photo added to a story.</td><td>Table: <code>pictures</code></td></tr>
+  <tr><td>Comment</td><td>A voice recording or written message someone leaves on a story.</td><td>Table: <code>comments</code></td></tr>
+  <tr><td>Reaction</td><td>A quick response to a story (heart, smile, etc.).</td><td>Table: <code>reactions</code></td></tr>
+  <tr><td>Saved story</td><td>A story a user saved to their favorites.</td><td>Table: <code>saved_stories</code></td></tr>
+  <tr><td>Galaxy</td><td>A user's page with all their stories.</td><td>No table; built from <code>profiles</code> + <code>stories</code></td></tr>
+  <tr><td>Notification</td><td>An alert that someone commented on your story.</td><td>Table: <code>notifications</code></td></tr>
+</table>
+
+<h2>2. How they connect</h2>
+<table>
+  <tr><th>From</th><th>To</th><th>How many</th><th>Meaning</th></tr>
+  <tr><td>User</td><td>Galaxy</td><td>1 to 1</td><td>Every user has exactly one Galaxy.</td></tr>
+  <tr><td>Theme</td><td>Prompt</td><td>1 to many</td><td>Each theme has several prompts. Each prompt belongs to one theme.</td></tr>
+  <tr><td>Prompt</td><td>Story</td><td>1 to many</td><td>Many users can answer the same prompt. Each story answers exactly one prompt.</td></tr>
+  <tr><td>User</td><td>Story</td><td>1 to many</td><td>A user can tell many stories. Each story has one author.</td></tr>
+  <tr><td>Story</td><td>Picture</td><td>1 to many</td><td>A story can have many photos, in order.</td></tr>
+  <tr><td>Story</td><td>Comment</td><td>1 to many</td><td>A story can get many comments (voice or text), each by one user.</td></tr>
+  <tr><td>Story</td><td>Reaction</td><td>1 to many</td><td>A story can get many reactions, at most one per user.</td></tr>
+  <tr><td>User</td><td>Story (saved)</td><td>many to many</td><td>A user can save many stories, and a story can be saved by many users. Each user can save a story once.</td></tr>
+  <tr><td>Comment</td><td>Notification</td><td>1 to 1</td><td>Each comment sends one notification to the story's author (not when you comment on your own story).</td></tr>
+</table>
+<p>A story's theme comes from its prompt. Deleting a story also deletes its pictures, comments, reactions, saves and notifications.</p>
+
+<h2>3. Key decisions</h2>
+<table>
+  <tr><th>Decision</th><th>Why</th></tr>
+  <tr><td>Users are known only by a username they choose. We don't store real names or profile photos.</td><td>Keeps people anonymous. Sign-in (authentication) will be added later; <code>profiles.id</code> will then match the user's sign-in account.</td></tr>
+  <tr><td>Stories have no title. Each story answers a prompt we supply, and the prompt question is shown in its place.</td><td>Answering a question is easier than starting from a blank page, and every story stays on theme.</td></tr>
+  <tr><td>A story stores only its prompt, not its theme. The theme comes from the prompt.</td><td>The story's theme can never disagree with its prompt's theme.</td></tr>
+  <tr><td>No drafts for now. A story is visible as soon as it's posted.</td><td>Simpler to build. A draft status can be added to <code>stories</code> later.</td></tr>
+  <tr><td>A Galaxy is not its own table. It's a user's profile plus their stories.</td><td>It's always up to date with no extra syncing. Galaxy name and description are optional fields on <code>profiles</code>.</td></tr>
+  <tr><td>The 6 themes are a fixed list (Postgres enum).</td><td>Prompts can't have a misspelled or unknown theme. Colors and icons for each theme live in the app code.</td></tr>
+  <tr><td>Transcripts are made automatically after a story is posted. A Supabase Edge Function (a small server function) sends the recording to a speech-to-text service and saves the text on the story.</td><td>Works the same on iPhone and Android, and users don't wait for it before posting. Transcripts make stories readable for people who can't listen, and searchable later.</td></tr>
+  <tr><td>Voice and text comments share one <code>comments</code> table. Each comment has a kind: a voice comment must have a recording, a text comment must have written text.</td><td>All comments on a story show in one list, in order, and notifications work the same for both.</td></tr>
+  <tr><td>Saved stories are private.</td><td>Only you can see what you saved.</td></tr>
+  <tr><td>Audio and photos go in Supabase Storage. Tables store only the file path.</td><td>Databases are bad at storing big files; Storage is built for it.</td></tr>
+  <tr><td>Notifications are created automatically by the database when a comment is added.</td><td>The app can never forget to send one.</td></tr>
+</table>
+
+<h2>4. Fields for each table</h2>
+
+<h3>profiles (Users)</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the user. Will match their sign-in account once authentication is added.</td></tr>
+  <tr><td>username</td><td>text, unique</td><td>Yes</td><td>Chosen by the user, e.g. @spicynoodle. Shown on their stories, comments and Galaxy. Two users can't pick the same one.</td></tr>
+  <tr><td>bio</td><td>text</td><td>No</td><td>Short description about them.</td></tr>
+  <tr><td>galaxy_name</td><td>text</td><td>No</td><td>Custom Galaxy title, e.g. "Grandma's Kitchen".</td></tr>
+  <tr><td>galaxy_description</td><td>text</td><td>No</td><td>Short intro shown on their Galaxy.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When they joined. Filled in automatically.</td></tr>
+</table>
+
+<h3>prompts</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the prompt.</td></tr>
+  <tr><td>theme</td><td>theme (fixed list)</td><td>Yes</td><td>Food, Music, Beliefs, Dance, Fashion or Heritage.</td></tr>
+  <tr><td>question</td><td>text</td><td>Yes</td><td>The question shown to the user, e.g. "What song did your family play at celebrations?".</td></tr>
+  <tr><td>is_active</td><td>yes/no</td><td>Yes</td><td>Turn a prompt off without deleting it. Stories that already answered it keep working.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When we added it.</td></tr>
+</table>
+<p>Our team writes the prompts and adds them in the Supabase dashboard. Users can't create or edit prompts.</p>
+
+<h3>stories</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the story.</td></tr>
+  <tr><td>author_id</td><td>uuid → profiles</td><td>Yes</td><td>Who told the story.</td></tr>
+  <tr><td>prompt_id</td><td>uuid → prompts</td><td>Yes</td><td>The question this story answers. Also gives the story its theme.</td></tr>
+  <tr><td>audio_path</td><td>text</td><td>Yes</td><td>Location of the story recording in Storage.</td></tr>
+  <tr><td>duration_seconds</td><td>number</td><td>No</td><td>Length of the recording, for the player.</td></tr>
+  <tr><td>transcript</td><td>text</td><td>No</td><td>The written text of the recording. Empty until transcription finishes.</td></tr>
+  <tr><td>transcript_status</td><td>pending, ready or failed</td><td>Yes</td><td>Starts as pending when the story is posted. The app shows "Transcript coming soon" while pending.</td></tr>
+  <tr><td>notes</td><td>text</td><td>No</td><td>Written notes that go with the story.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When it was posted. Used to sort a Galaxy.</td></tr>
+</table>
+
+<h3>pictures</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the picture.</td></tr>
+  <tr><td>story_id</td><td>uuid → stories</td><td>Yes</td><td>Which story it belongs to.</td></tr>
+  <tr><td>storage_path</td><td>text</td><td>Yes</td><td>Location of the photo in Storage.</td></tr>
+  <tr><td>caption</td><td>text</td><td>No</td><td>Optional caption.</td></tr>
+  <tr><td>position</td><td>number</td><td>Yes</td><td>Order in the story (1, 2, 3…). No two pictures in a story share a position.</td></tr>
+  <tr><td>width, height</td><td>number</td><td>No</td><td>Photo size, so the layout doesn't jump while loading.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When it was uploaded.</td></tr>
+</table>
+
+<h3>comments (voice or text)</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the comment.</td></tr>
+  <tr><td>story_id</td><td>uuid → stories</td><td>Yes</td><td>Which story it's on.</td></tr>
+  <tr><td>author_id</td><td>uuid → profiles</td><td>Yes</td><td>Who left the comment.</td></tr>
+  <tr><td>kind</td><td>voice or text</td><td>Yes</td><td>Which type of comment this is.</td></tr>
+  <tr><td>audio_path</td><td>text</td><td>Voice only</td><td>Location of the voice recording in Storage.</td></tr>
+  <tr><td>duration_seconds</td><td>number</td><td>No</td><td>Length of the recording (voice only).</td></tr>
+  <tr><td>body</td><td>text</td><td>Text only</td><td>The written comment.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When it was posted.</td></tr>
+</table>
+<p>The database checks that a <b>voice</b> comment has a recording and a <b>text</b> comment has written text, so a comment can never be empty.</p>
+
+<h3>reactions</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>story_id</td><td>uuid → stories</td><td>Yes</td><td>Which story was reacted to.</td></tr>
+  <tr><td>user_id</td><td>uuid → profiles</td><td>Yes</td><td>Who reacted.</td></tr>
+  <tr><td>type</td><td>reaction (fixed list)</td><td>Yes</td><td>Proposed: heart, smile, sparkles. Team to confirm.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When they reacted.</td></tr>
+</table>
+<p>Each user can have <b>one reaction per story</b>. Picking a different one replaces it; removing it deletes the row.</p>
+
+<h3>saved_stories</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>user_id</td><td>uuid → profiles</td><td>Yes</td><td>Who saved the story.</td></tr>
+  <tr><td>story_id</td><td>uuid → stories</td><td>Yes</td><td>Which story they saved.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When they saved it. Used to sort their saved list, newest first.</td></tr>
+</table>
+<p>Each user can save a story <b>once</b>. Tapping the bookmark again unsaves it, which deletes the row.</p>
+
+<h3>notifications</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
+  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the notification.</td></tr>
+  <tr><td>recipient_id</td><td>uuid → profiles</td><td>Yes</td><td>Who gets it (the story's author).</td></tr>
+  <tr><td>actor_id</td><td>uuid → profiles</td><td>Yes</td><td>Who caused it (the commenter).</td></tr>
+  <tr><td>type</td><td>notification type</td><td>Yes</td><td>"comment" for now. "reaction" can be added later.</td></tr>
+  <tr><td>story_id</td><td>uuid → stories</td><td>Yes</td><td>Which story it's about.</td></tr>
+  <tr><td>comment_id</td><td>uuid → comments</td><td>No</td><td>Which comment, so tapping it opens that comment.</td></tr>
+  <tr><td>read_at</td><td>date and time</td><td>No</td><td>Empty means unread.</td></tr>
+  <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When it was sent.</td></tr>
+</table>
+
+<h2>5. Where files are stored</h2>
+<table>
+  <tr><th>Storage bucket</th><th>Holds</th><th>File path</th></tr>
+  <tr><td>story-audio</td><td>Story recordings</td><td><code>{user_id}/{story_id}/story.m4a</code></td></tr>
+  <tr><td>story-pictures</td><td>Story photos</td><td><code>{user_id}/{story_id}/{picture_id}.jpg</code></td></tr>
+  <tr><td>comment-audio</td><td>Voice comments</td><td><code>{user_id}/{comment_id}.m4a</code></td></tr>
+</table>
+<p>Every path starts with the owner's user id, so Storage can make sure only the owner uploads or deletes their files.</p>
+
+<h2>6. Who can see and change what</h2>
+<table>
+  <tr><th>Table</th><th>Who can see it</th><th>Who can add or change it</th></tr>
+  <tr><td>profiles</td><td>Any signed-in user</td><td>Only the profile's owner</td></tr>
+  <tr><td>prompts</td><td>Any signed-in user (active prompts)</td><td>Only our team, in the Supabase dashboard</td></tr>
+  <tr><td>stories</td><td>Any signed-in user</td><td>Only the author<br>Transcript fields: only the transcription function</td></tr>
+  <tr><td>pictures</td><td>Any signed-in user</td><td>Only the story's author</td></tr>
+  <tr><td>comments</td><td>Any signed-in user</td><td>Add: any signed-in user<br>Delete: the comment's author</td></tr>
+  <tr><td>reactions</td><td>Any signed-in user</td><td>Each user, for their own reaction only</td></tr>
+  <tr><td>saved_stories</td><td>Only the user who saved them</td><td>Each user, for their own saves only</td></tr>
+  <tr><td>notifications</td><td>Only the recipient</td><td>Created by the database automatically<br>Marked as read: only the recipient</td></tr>
+</table>
+<p>These are enforced in Supabase with Row Level Security (RLS), so they apply even if the app has a bug. They depend on knowing who is signed in, so they get switched on when authentication is added.</p>
+
+<h2>7. What happens in each main action</h2>
+<table>
+  <tr><th>Action</th><th>Steps</th><th>Tables and storage used</th></tr>
+  <tr><td>Create a story</td><td>1. Pick a theme<br>2. Get a prompt for that theme<br>3. Record an answer and pick photos<br>4. Post: upload the audio, save the story, then upload and save the photos<br>5. In the background, the transcription function writes the transcript and marks it ready (or failed)</td><td><code>prompts</code>, story-audio, <code>stories</code>, story-pictures, <code>pictures</code>, transcription function</td></tr>
+  <tr><td>Visit someone's Galaxy</td><td>1. Load their profile<br>2. Load their stories, newest first, with each prompt question, a cover photo and reaction counts<br>3. Tap a story to play it</td><td><code>profiles</code>, <code>stories</code>, <code>prompts</code>, <code>pictures</code>, <code>reactions</code></td></tr>
+  <tr><td>Read a story's transcript</td><td>Show the transcript when it's ready. While pending, show "Transcript coming soon". If it failed, show "Transcript not available".</td><td><code>stories</code></td></tr>
+  <tr><td>Leave a comment</td><td>1. Voice: record and upload the recording. Text: type the comment.<br>2. Save the comment<br>3. The database sends a notification to the story's author</td><td>comment-audio (voice only), <code>comments</code>, <code>notifications</code></td></tr>
+  <tr><td>React to a story</td><td>Save or replace your reaction. Remove it to undo.</td><td><code>reactions</code></td></tr>
+  <tr><td>Save a story</td><td>Tap the bookmark to save. Tap again to unsave.</td><td><code>saved_stories</code></td></tr>
+  <tr><td>View saved stories</td><td>Load your saved stories, most recently saved first.</td><td><code>saved_stories</code>, <code>stories</code>, <code>prompts</code></td></tr>
+  <tr><td>Check notifications</td><td>1. Load your notifications, newest first (unread have no read time)<br>2. Tap one to mark it read and open the story</td><td><code>notifications</code></td></tr>
+</table>
+
+<h2>8. Speed-ups (indexes)</h2>
+<table>
+  <tr><th>Table</th><th>Index on</th><th>Makes this fast</th></tr>
+  <tr><td>prompts</td><td>theme</td><td>Getting prompts for a theme</td></tr>
+  <tr><td>stories</td><td>author_id, created_at (newest first)</td><td>Loading a Galaxy</td></tr>
+  <tr><td>comments</td><td>story_id, created_at</td><td>Loading comments on a story</td></tr>
+  <tr><td>reactions</td><td>story_id</td><td>Counting reactions</td></tr>
+  <tr><td>saved_stories</td><td>user_id, created_at (newest first)</td><td>Loading your saved stories</td></tr>
+  <tr><td>notifications</td><td>recipient_id, created_at (newest first)</td><td>Loading your notifications</td></tr>
+</table>
+
+<h2>9. Open questions for the team</h2>
+<table>
+  <tr><th>Question</th><th>If yes</th></tr>
+  <tr><td>Should a user get a random prompt, or choose from a few?</td><td>No table change; this is decided in the app.</td></tr>
+  <tr><td>Can a user answer the same prompt more than once?</td><td>If no, add a rule: one story per user per prompt.</td></tr>
+  <tr><td>Can people reply to comments?</td><td>Add <code>parent_comment_id</code> to <code>comments</code>.</td></tr>
+  <tr><td>Should reactions send notifications too?</td><td>Add "reaction" to the notification types and a second trigger.</td></tr>
+  <tr><td>Is heart, smile, sparkles the right reaction set?</td><td>Update the reaction list before building.</td></tr>
+  <tr><td>Which speech-to-text service do we use for transcripts?</td><td>No table change. Pick one with a free tier for the class project; the transcription function calls it.</td></tr>
+  <tr><td>Can authors fix mistakes in their transcript?</td><td>Let the author edit the <code>transcript</code> field too.</td></tr>
+  <tr><td>Should voice comments get transcripts too?</td><td>Add <code>transcript</code> and <code>transcript_status</code> to <code>comments</code>.</td></tr>
+</table>
+
+</body>
+</html>

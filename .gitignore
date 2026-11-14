@@ -33,3 +33,6 @@ yarn-debug.log*
 yarn-error.log*
 .DS_Store
 Thumbs.db
+.env.example
+.gitignore
+docs/data-models.txt

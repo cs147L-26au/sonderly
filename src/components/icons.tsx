@@ -29,3 +29,6 @@ export {
 } from "lucide-react-native";
 
 export type { LucideIcon, LucideProps as IconProps } from "lucide-react-native";
+
+// Custom icons (not from Lucide)
+export { StarIcon, type StarIconProps } from "./StarIcon";
