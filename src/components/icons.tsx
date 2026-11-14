@@ -26,6 +26,7 @@ export {
   Square as StopRecordingIcon,
   NotebookPen as NotesIcon,
   Trash as TrashIcon,
+  Compass as ExploreIcon,
 } from "lucide-react-native";
 
 export type { LucideIcon, LucideProps as IconProps } from "lucide-react-native";
