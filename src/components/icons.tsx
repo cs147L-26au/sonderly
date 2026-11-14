@@ -26,6 +26,10 @@ export {
   Square as StopRecordingIcon,
   NotebookPen as NotesIcon,
   Trash as TrashIcon,
+  // Bottom tabs
+  Star as YourStoriesIcon,
+  Orbit as ExploreIcon,
+  Bell as ActivityIcon,
 } from "lucide-react-native";
 
 export type { LucideIcon, LucideProps as IconProps } from "lucide-react-native";
