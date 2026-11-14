@@ -68,6 +68,12 @@ export default function RootLayout() {
           ),
         }}
       />
+
+      {/* Not tabs: hidden from the tab bar */}
+      <Tabs.Screen
+        name="username"
+        options={{ href: null, tabBarStyle: { display: "none" } }} // first-launch screen, no tab bar
+      />
     </Tabs>
   );
 }
