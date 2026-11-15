@@ -150,3 +150,14 @@ function imageType(mimeType?: string): { contentType: string; extension: string 
       return { contentType: "image/jpeg", extension: "jpg" };
   }
 }
+
+/** A user's own stories, newest first. Each one is a star on Your Stories. */
+export async function getMyStories(userId: string): Promise<Story[]> {
+  const { data, error } = await supabase
+    .from("stories")
+    .select("*")
+    .eq("author_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`Couldn't load your stories: ${error.message}`);
+  return data ?? [];
+}
