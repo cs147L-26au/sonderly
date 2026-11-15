@@ -58,6 +58,7 @@ export default function TabsLayout() {
 
       {/* Not tabs: hidden from the tab bar */}
       <Tabs.Screen name="activity" options={{ href: null }} />
+      <Tabs.Screen name="saved" options={{ href: null }} />
     </Tabs>
   );
 }
