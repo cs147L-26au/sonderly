@@ -1,5 +1,5 @@
-import { ComingSoon } from "../components/ComingSoon";
-import { NotificationIcon } from "../components/icons";
+import { ComingSoon } from "../../components/ComingSoon";
+import { NotificationIcon } from "../../components/icons";
 
 // Sprint 3 (Journey C). Opened from the bell in the Your Stories header, not the tab bar.
 export default function ActivityScreen() {

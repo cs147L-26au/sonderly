@@ -5,11 +5,11 @@ Last updated: November 13, 2026
 Each chunk ends with a check you can do before moving on.
 Each chunk gets its own commit, so it's easy to review or undo.
 
-Sign-in approach: anonymous sign-in. When the app opens, each phone quietly
-gets a real user account with no email or password; the user only picks a
-username. This lets the "who can see and change what" rules work from day
-one. Real sign-in (email or Apple) can be added later, and those accounts
-can be upgraded without losing anyone's stories.
+Sign-in approach: email and password (Supabase Auth). New users sign up
+with an email, password and username; returning users log in with email and
+password. The session is saved on the phone, so returning users go straight
+to the tabs. Email confirmation is OFF for now (turn it on later, along with
+"forgot password", once the app's link name is set).
 
 ORDER
   0 -> 1 -> 2 must go first, in that order.
@@ -25,6 +25,7 @@ STATUS
   [~] Chunk 5  Comments and notifications (SQL run + tested; data functions to write)
   [~] Chunk 6  Reactions and saved stories(SQL run + tested; data functions to write)
   [~] Chunk 7  Transcripts                (trigger SQL run + tested; function to write)
+  [~] Auth     Email + password sign-in       (built; run SQL + dashboard settings)
 
   Screens are built separately by the team; these chunks cover data only.
   Speaking notes are NOT stored: they stay on the phone and are discarded
@@ -175,7 +176,8 @@ Check
 ---------------------------------------------------------------------
 LATER (NOT IN THIS PLAN)
 ---------------------------------------------------------------------
-  - Real sign-in (email or Apple), upgrading the anonymous accounts.
+  - Email confirmation and "forgot password" (need the app's link name).
+  - Sign in with Apple.
   - Replying to comments.
   - Notifications for reactions.
   - Transcripts for voice comments.

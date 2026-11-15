@@ -58,7 +58,7 @@
 <h2>3. Key decisions</h2>
 <table>
   <tr><th>Decision</th><th>Why</th></tr>
-  <tr><td>Users are known only by a username they choose. We don't store real names or profile photos.</td><td>Keeps people anonymous. Sign-in (authentication) will be added later; <code>profiles.id</code> will then match the user's sign-in account.</td></tr>
+  <tr><td>Users are known only by a username they choose. We don't store real names or profile photos.</td><td>Keeps people anonymous. People log in with email and password (Supabase Auth); the email is only for logging in and is never shown. Signing up creates the profile with the chosen username in the same step.</td></tr>
   <tr><td>Stories have no title. Each story answers a prompt we supply, and the prompt question is shown in its place.</td><td>Answering a question is easier than starting from a blank page, and every story stays on theme.</td></tr>
   <tr><td>A story stores only its prompt, not its theme. The theme comes from the prompt.</td><td>The story's theme can never disagree with its prompt's theme.</td></tr>
   <tr><td>No drafts for now. A story is visible as soon as it's posted.</td><td>Simpler to build. A draft status can be added to <code>stories</code> later.</td></tr>
@@ -77,7 +77,7 @@
 <h3>profiles (Users)</h3>
 <table>
   <tr><th>Field</th><th>Type</th><th>Required</th><th>What it's for</th></tr>
-  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the user. Will match their sign-in account once authentication is added.</td></tr>
+  <tr><td>id</td><td>uuid</td><td>Yes</td><td>Unique id for the user. Same as their Supabase Auth account id.</td></tr>
   <tr><td>username</td><td>text, unique</td><td>Yes</td><td>Chosen by the user, e.g. @spicynoodle. Shown on their stories, comments and Galaxy. Two users can't pick the same one.</td></tr>
   <tr><td>bio</td><td>text</td><td>No</td><td>Short description about them.</td></tr>
   <tr><td>galaxy_name</td><td>text</td><td>No</td><td>Custom Galaxy title, e.g. "Grandma's Kitchen".</td></tr>
@@ -188,7 +188,7 @@
   <tr><td>saved_stories</td><td>Only the user who saved them</td><td>Each user, for their own saves only</td></tr>
   <tr><td>notifications</td><td>Only the recipient</td><td>Created by the database automatically<br>Marked as read: only the recipient</td></tr>
 </table>
-<p>These are enforced in Supabase with Row Level Security (RLS), so they apply even if the app has a bug. They depend on knowing who is signed in, so they get switched on when authentication is added.</p>
+<p>These are enforced in Supabase with Row Level Security (RLS), so they apply even if the app has a bug.</p>
 
 <h2>7. What happens in each main action</h2>
 <table>

@@ -1,0 +1,99 @@
+import { Link } from "expo-router";
+import { useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { PrimaryButton } from "../../components/PrimaryButton";
+import { TextField } from "../../components/TextField";
+import { colors } from "../../constants/colors";
+import { spacing } from "../../constants/spacing";
+import { typography } from "../../constants/typography";
+import { logIn } from "../../data/auth";
+
+export default function LoginScreen() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const canSubmit = email.trim().length > 0 && password.length > 0;
+
+  async function submit() {
+    if (!canSubmit || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await logIn(email, password);
+      // Success: the app switches to the tabs automatically.
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setLoading(false);
+    }
+  }
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.plum }}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: spacing.md, gap: spacing.lg }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={{ gap: spacing.xs }}>
+            <Text style={typography.h1} accessibilityRole="header">
+              Welcome back
+            </Text>
+            <Text style={[typography.body, { color: colors.blush }]}>Log in to hear and share stories.</Text>
+          </View>
+
+          <View style={{ gap: spacing.md }}>
+            <TextField
+              label="Email"
+              value={email}
+              onChangeText={(t) => {
+                setEmail(t);
+                setError(null);
+              }}
+              placeholder="you@example.com"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              returnKeyType="next"
+            />
+            <TextField
+              label="Password"
+              value={password}
+              onChangeText={(t) => {
+                setPassword(t);
+                setError(null);
+              }}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="current-password"
+              textContentType="password"
+              returnKeyType="go"
+              onSubmitEditing={submit}
+            />
+          </View>
+
+          {error && (
+            <Text style={[typography.body, { color: colors.red }]} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          )}
+
+          <View style={{ gap: spacing.md }}>
+            <PrimaryButton label="Log in" onPress={submit} disabled={!canSubmit} loading={loading} />
+            <Text style={[typography.body, { textAlign: "center" }]}>
+              New here?{" "}
+              <Link href="/signup" replace style={{ color: colors.daffodil, fontWeight: "600" }}>
+                Create an account
+              </Link>
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}

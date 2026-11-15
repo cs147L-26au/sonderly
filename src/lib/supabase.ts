@@ -30,23 +30,3 @@ AppState.addEventListener("change", (state) => {
   if (state === "active") supabase.auth.startAutoRefresh();
   else supabase.auth.stopAutoRefresh();
 });
-
-/**
- * Makes sure this phone has a user account. The first launch quietly creates
- * an anonymous account (no email or password); later launches reuse it.
- * Returns the user's id.
- */
-export async function ensureSignedIn(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  if (data.session) return data.session.user.id;
-
-  const { data: signIn, error } = await supabase.auth.signInAnonymously();
-  if (error || !signIn.user) {
-    throw new Error(
-      `Couldn't sign in: ${error?.message ?? "no user returned"}. ` +
-        "Check that anonymous sign-ins are turned on in Supabase " +
-        "(Authentication -> Sign In / Providers).",
-    );
-  }
-  return signIn.user.id;
-}

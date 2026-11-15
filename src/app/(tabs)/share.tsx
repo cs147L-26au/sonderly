@@ -1,5 +1,5 @@
-import { ComingSoon } from "../components/ComingSoon";
-import { CreateStoryIcon } from "../components/icons";
+import { ComingSoon } from "../../components/ComingSoon";
+import { CreateStoryIcon } from "../../components/icons";
 
 // Sprint 2 (Journey B). Honest placeholder for now.
 export default function ShareScreen() {
