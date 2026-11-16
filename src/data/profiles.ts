@@ -56,3 +56,31 @@ export class UsernameTakenError extends Error {
     super(`@${username} is taken. Try another username.`);
   }
 }
+
+/** One person's galaxy on the Explore screen. */
+export type ExploreGalaxy = {
+  id: string;
+  username: string;
+  galaxy_name: string | null;
+  storyCount: number;
+};
+
+/**
+ * Everyone except you who has posted at least one story, with how many
+ * stories they have. Each one is a galaxy on the Explore screen.
+ */
+export async function getExploreGalaxies(myId: string): Promise<ExploreGalaxy[]> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, username, galaxy_name, stories(count)")
+    .neq("id", myId);
+  if (error) throw new Error(`Couldn't load galaxies: ${error.message}`);
+  return (data ?? [])
+    .map((row) => ({
+      id: row.id as string,
+      username: row.username as string,
+      galaxy_name: (row.galaxy_name as string | null) ?? null,
+      storyCount: (row.stories as { count: number }[] | null)?.[0]?.count ?? 0,
+    }))
+    .filter((g) => g.storyCount > 0);
+}
