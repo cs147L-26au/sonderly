@@ -1,39 +1,82 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Image, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import { IconButton } from "../../components/IconButton";
 import { BackIcon } from "../../components/icons";
 import { ScreenHeader } from "../../components/ScreenHeader";
 import { SkyBackground } from "../../components/SkyBackground";
+import { StorySky } from "../../components/StorySky";
 import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
 import { typography } from "../../constants/typography";
+import { galaxyDisplayName, getGalaxy, type Galaxy } from "../../data/profiles";
 
-/**
- * A person's Galaxy, opened by tapping their galaxy on Explore.
- * Placeholder until Chunk 4: getGalaxy(id) will load their stories here.
- */
+/** A person's Galaxy, opened by tapping their galaxy on Explore. Their stories are stars. */
 export default function GalaxyScreen() {
   const router = useRouter();
-  const { name } = useLocalSearchParams<{ id: string; name?: string }>();
+  const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
+  // undefined = loading, null = this person doesn't exist
+  const [galaxy, setGalaxy] = useState<Galaxy | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGalaxy(undefined);
+    setError(null);
+    getGalaxy(id)
+      .then(setGalaxy)
+      .catch((e: Error) => setError(e.message));
+  }, [id]);
+
+  const title = galaxy ? galaxyDisplayName(galaxy.profile) : (name ?? "Galaxy");
+  const description = galaxy?.profile.galaxy_description?.trim();
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
       <ScreenHeader
-        title={name ?? "Galaxy"}
+        title={title}
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
       />
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.md, padding: spacing.xxl }}>
+
+      <View style={{ flex: 1 }}>
         <SkyBackground />
-        <Image
-          source={require("../../../assets/galaxy.png")}
-          style={{ width: 120, height: 198 }}
-          accessibilityIgnoresInvertColors
-        />
-        <Text style={[typography.body, { textAlign: "center", opacity: 0.8 }]}>
-          Their stories will appear here soon.
-        </Text>
+
+        {error ? (
+          <Message text={error} />
+        ) : galaxy === undefined ? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <ActivityIndicator color={colors.daffodil} />
+          </View>
+        ) : galaxy === null ? (
+          <Message text="This galaxy doesn't exist anymore." />
+        ) : (
+          <>
+            {description ? (
+              <Text
+                style={[
+                  typography.body,
+                  { textAlign: "center", opacity: 0.85, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+                ]}
+              >
+                {description}
+              </Text>
+            ) : null}
+            <StorySky
+              personId={galaxy.profile.id}
+              stories={galaxy.stories}
+              emptyText="No stories here yet."
+            />
+          </>
+        )}
       </View>
+    </View>
+  );
+}
+
+function Message({ text }: { text: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl }}>
+      <Text style={[typography.body, { textAlign: "center" }]}>{text}</Text>
     </View>
   );
 }

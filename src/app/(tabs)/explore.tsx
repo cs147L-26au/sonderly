@@ -9,7 +9,7 @@ import { SkyBackground } from "../../components/SkyBackground";
 import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
 import { typography } from "../../constants/typography";
-import { getExploreGalaxies, type ExploreGalaxy } from "../../data/profiles";
+import { galaxyDisplayName as displayName, getExploreGalaxies, type ExploreGalaxy } from "../../data/profiles";
 import { useUserId } from "../../lib/auth";
 import { layoutGalaxies, type GalaxyPlacement } from "../../lib/exploreLayout";
 
@@ -135,11 +135,6 @@ function Galaxy({
       </Text>
     </Pressable>
   );
-}
-
-/** The galaxy's name if they've set one, otherwise their username. */
-function displayName(g: ExploreGalaxy) {
-  return g.galaxy_name?.trim() || `@${g.username}`;
 }
 
 function Message({ text }: { text: string }) {

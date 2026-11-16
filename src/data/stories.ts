@@ -1,5 +1,6 @@
 import { randomUUID } from "expo-crypto";
 
+import type { Theme } from "../constants/themes";
 import { supabase } from "../lib/supabase";
 
 // Notes written before or during recording are NOT stored here: they stay on
@@ -17,6 +18,8 @@ export type Story = {
   duration_seconds: number | null;
   transcript: string | null; // filled in by the transcription function
   transcript_status: TranscriptStatus;
+  /** Where its star sits in the author's sky. Set by the database, never changes. */
+  sky_slot: number;
   created_at: string;
 };
 
@@ -151,13 +154,26 @@ function imageType(mimeType?: string): { contentType: string; extension: string 
   }
 }
 
-/** A user's own stories, newest first. Each one is a star on Your Stories. */
-export async function getMyStories(userId: string): Promise<Story[]> {
+/** What a star needs: one of a person's stories, with its theme. */
+export type SkyStory = {
+  id: string;
+  sky_slot: number;
+  theme: Theme;
+  created_at: string;
+};
+
+/** A person's stories as stars (newest first). Used by Your Stories and Galaxy. */
+export async function getSkyStories(authorId: string): Promise<SkyStory[]> {
   const { data, error } = await supabase
     .from("stories")
-    .select("*")
-    .eq("author_id", userId)
+    .select("id, sky_slot, created_at, prompt:prompts(theme)")
+    .eq("author_id", authorId)
     .order("created_at", { ascending: false });
-  if (error) throw new Error(`Couldn't load your stories: ${error.message}`);
-  return data ?? [];
+  if (error) throw new Error(`Couldn't load stories: ${error.message}`);
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    sky_slot: row.sky_slot as number,
+    created_at: row.created_at as string,
+    theme: (row.prompt as unknown as { theme: Theme }).theme,
+  }));
 }
