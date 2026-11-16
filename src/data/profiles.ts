@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { getSkyStories, type SkyStory } from "./stories";
 
 /** A row in the `profiles` table. Public info only: no email or password. */
 export type Profile = {
@@ -83,4 +84,22 @@ export async function getExploreGalaxies(myId: string): Promise<ExploreGalaxy[]>
       storyCount: (row.stories as { count: number }[] | null)?.[0]?.count ?? 0,
     }))
     .filter((g) => g.storyCount > 0);
+}
+
+/** The galaxy's name if they've set one, otherwise their username. */
+export function galaxyDisplayName(p: { username: string; galaxy_name: string | null }) {
+  return p.galaxy_name?.trim() || `@${p.username}`;
+}
+
+/** A person's Galaxy: their profile plus their stories as stars. */
+export type Galaxy = { profile: Profile; stories: SkyStory[] };
+
+/** Loads someone's Galaxy, or null if they don't exist. */
+export async function getGalaxy(userId: string): Promise<Galaxy | null> {
+  const [{ data: profile, error }, stories] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    getSkyStories(userId),
+  ]);
+  if (error) throw new Error(`Couldn't load this galaxy: ${error.message}`);
+  return profile ? { profile, stories } : null;
 }

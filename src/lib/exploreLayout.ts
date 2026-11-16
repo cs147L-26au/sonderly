@@ -6,6 +6,8 @@
  * open the screen instead of reshuffling on each load.
  */
 
+import { seededRandom, shuffle } from "./random";
+
 // The galaxy art (assets/galaxy.png) is 600 x 990.
 const ART_ASPECT = 990 / 600;
 
@@ -95,27 +97,4 @@ export function layoutGalaxies(
   }));
 
   return { width, height, placements: galaxies.map((g) => byId.get(g.id)!), stars };
-}
-
-/** Fast repeatable random numbers in [0, 1) from a string seed (FNV-1a + mulberry32). */
-function seededRandom(seed: string) {
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return () => {
-    h = (h + 0x6d2b79f5) | 0;
-    let t = Math.imul(h ^ (h >>> 15), 1 | h);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffle<T>(items: T[], rand: () => number) {
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [items[i], items[j]] = [items[j], items[i]];
-  }
-  return items;
 }

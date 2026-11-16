@@ -69,7 +69,8 @@ select
   person.id || '/' || r.file,
   r.seconds,
   now() - r.days_ago * interval '1 day'
-from recordings r cross join person;
+from recordings r cross join person
+order by r.days_ago desc;  -- oldest first, so it gets sky slot 0
 
 commit;
 
