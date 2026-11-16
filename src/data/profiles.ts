@@ -72,7 +72,7 @@ export type ExploreGalaxy = {
 export async function getExploreGalaxies(myId: string): Promise<ExploreGalaxy[]> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, username, galaxy_name, stories(count)")
+    .select("id, username, galaxy_name, stories!author_id(count)")
     .neq("id", myId);
   if (error) throw new Error(`Couldn't load galaxies: ${error.message}`);
   return (data ?? [])
