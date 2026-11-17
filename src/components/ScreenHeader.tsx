@@ -15,7 +15,7 @@ type Props = {
 
 /**
  * Top bar used on main screens: optional button, centered title, optional button.
- * Same color as the tab bar, and the title always uses typography.h2
+ * Same color as the tab bar, and the title always uses typography.header
  * so every screen title is the same size.
  */
 export function ScreenHeader({ title, left, right }: Props) {
@@ -34,7 +34,7 @@ export function ScreenHeader({ title, left, right }: Props) {
     >
       {/* Fixed-width sides keep the title centered even if one side is empty */}
       <View style={{ width: minTouchTarget, alignItems: "flex-start" }}>{left}</View>
-      <Text style={[typography.h2, { flex: 1, textAlign: "center" }]} accessibilityRole="header" numberOfLines={1}>
+      <Text style={[typography.header, { flex: 1, textAlign: "center" }]} accessibilityRole="header" numberOfLines={1}>
         {title}
       </Text>
       <View style={{ width: minTouchTarget, alignItems: "flex-end" }}>{right}</View>

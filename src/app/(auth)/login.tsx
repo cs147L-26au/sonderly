@@ -7,7 +7,7 @@ import { PrimaryButton } from "../../components/PrimaryButton";
 import { TextField } from "../../components/TextField";
 import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
-import { typography } from "../../constants/typography";
+import { fonts, typography } from "../../constants/typography";
 import { logIn } from "../../data/auth";
 
 export default function LoginScreen() {
@@ -39,7 +39,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ gap: spacing.xs }}>
-            <Text style={typography.h1} accessibilityRole="header">
+            <Text style={typography.header} accessibilityRole="header">
               Welcome back
             </Text>
             <Text style={[typography.body, { color: colors.blush }]}>Log in to hear and share stories.</Text>
@@ -87,7 +87,7 @@ export default function LoginScreen() {
             <PrimaryButton label="Log in" onPress={submit} disabled={!canSubmit} loading={loading} />
             <Text style={[typography.body, { textAlign: "center" }]}>
               New here?{" "}
-              <Link href="/signup" replace style={{ color: colors.daffodil, fontWeight: "600" }}>
+              <Link href="/signup" replace style={{ color: colors.daffodil, fontFamily: fonts.semiBold }}>
                 Create an account
               </Link>
             </Text>

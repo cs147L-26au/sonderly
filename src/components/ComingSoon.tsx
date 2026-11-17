@@ -25,7 +25,7 @@ export function ComingSoon({ icon: Icon, title, message }: Props) {
       }}
     >
       <Icon size={iconSize.lg} color={colors.daffodil} accessibilityElementsHidden importantForAccessibility="no" />
-      <Text style={[typography.h3, { textAlign: "center" }]} accessibilityRole="header">
+      <Text style={[typography.header, { textAlign: "center" }]} accessibilityRole="header">
         {title}
       </Text>
       <Text style={[typography.body, { textAlign: "center", opacity: 0.8 }]}>{message}</Text>

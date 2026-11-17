@@ -5,7 +5,7 @@ import Svg, { Circle } from "react-native-svg";
 import { colors } from "../constants/colors";
 import { spacing } from "../constants/spacing";
 import { themeLabel } from "../constants/themes";
-import { typography } from "../constants/typography";
+import { fonts, typography } from "../constants/typography";
 import type { SkyStory } from "../data/stories";
 import { LABEL_WIDTH, layoutSky, STAR_SIZE } from "../lib/skyLayout";
 import { StarIcon } from "./StarIcon";
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: "600",
+    fontFamily: fonts.semiBold,
     color: colors.white,
     opacity: 0.85,
     textAlign: "center",

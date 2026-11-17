@@ -8,7 +8,7 @@ import { ScreenHeader } from "../../components/ScreenHeader";
 import { SkyBackground } from "../../components/SkyBackground";
 import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
-import { typography } from "../../constants/typography";
+import { fonts, typography } from "../../constants/typography";
 import { galaxyDisplayName as displayName, getExploreGalaxies, type ExploreGalaxy } from "../../data/profiles";
 import { useUserId } from "../../lib/auth";
 import { layoutGalaxies, type GalaxyPlacement } from "../../lib/exploreLayout";
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxs,
     fontSize: 14,
     lineHeight: 18,
-    fontWeight: "600",
+    fontFamily: fonts.semiBold,
     textAlign: "center",
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowRadius: 4,
