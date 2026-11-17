@@ -1,5 +1,6 @@
+import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
 import { colors } from "../constants/colors";
@@ -7,6 +8,7 @@ import { spacing } from "../constants/spacing";
 import { themeLabel } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import type { SkyStory } from "../data/stories";
+import { shortDate } from "../lib/dates";
 import { type BackgroundStar, LABEL_WIDTH, layoutSky, STAR_SIZE } from "../lib/skyLayout";
 import { StarIcon } from "./StarIcon";
 
@@ -16,6 +18,8 @@ type Props = {
   stories: SkyStory[];
   /** Shown when there are no stories yet. */
   emptyText: string;
+  /** Where tapping a star goes: the story screen inside the current tab, so the tab bar stays. */
+  storyRoute: "/story/[id]" | "/explore/story/[id]";
 };
 
 /**
@@ -23,7 +27,8 @@ type Props = {
  * One screen holds 8 stars; after that the sky grows upward and scrolls,
  * starting at the top with the newest. Stars never move once placed.
  */
-export function StorySky({ personId, stories, emptyText }: Props) {
+export function StorySky({ personId, stories, emptyText, storyRoute }: Props) {
+  const router = useRouter();
   const [screen, setScreen] = useState({ width: 0, height: 0 });
 
   const layout = useMemo(
@@ -59,18 +64,22 @@ export function StorySky({ personId, stories, emptyText }: Props) {
               const { x, y } = layout.placements[i];
               const label = `${themeLabel(story.theme)} · ${shortDate(story.created_at)}`;
               return (
-                <View
+                <Pressable
                   key={story.id}
-                  accessible
+                  onPress={() => router.push({ pathname: storyRoute, params: { id: story.id } })}
+                  accessibilityRole="button"
                   accessibilityLabel={`${themeLabel(story.theme)} story from ${shortDate(story.created_at)}`}
-                  style={[styles.item, { left: x - LABEL_WIDTH / 2, top: y - STAR_SIZE / 2 }]}
+                  accessibilityHint="Opens the story"
+                  style={({ pressed }) => [
+                    styles.item,
+                    { left: x - LABEL_WIDTH / 2, top: y - STAR_SIZE / 2, opacity: pressed ? 0.7 : 1 },
+                  ]}
                 >
-                  {/* TODO (S1-18): make this a Pressable that opens the story player */}
                   <StarIcon size={STAR_SIZE} glow />
                   <Text numberOfLines={1} style={styles.label}>
                     {label}
                   </Text>
-                </View>
+                </Pressable>
               );
             })}
           </View>
@@ -89,17 +98,6 @@ function BackgroundStars({ stars, width, height }: { stars: BackgroundStar[]; wi
       ))}
     </Svg>
   );
-}
-
-/** "Nov 12", or "Nov 12, 2025" if it's not from this year. */
-function shortDate(iso: string) {
-  const date = new Date(iso);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-  });
 }
 
 const styles = StyleSheet.create({

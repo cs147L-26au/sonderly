@@ -11,9 +11,12 @@ import { iconSize } from "../../constants/spacing";
  *
  * Shown only when logged in (see src/app/_layout.tsx).
  *
- * Each tab is a file in src/app/(tabs)/ with the same name as its `name` below.
- * To add a screen that should NOT appear as a tab (e.g. a story player),
- * add <Tabs.Screen name="that-file" options={{ href: null }} /> at the bottom.
+ * Your Stories and Explore are folders, each with its own stack, so screens
+ * opened from them (a Galaxy, a story) keep the tab bar:
+ *   (home)/   index (Your Stories), story/[id]
+ *   explore/  index, galaxy/[id], story/[id]
+ * Put any new screen inside the tab it's opened from, not at the top level,
+ * or it will cover the tab bar.
  */
 export default function TabsLayout() {
   return (
@@ -32,7 +35,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen
-        name="index"
+        name="(home)"
         options={{
           title: "Your Stories",
           tabBarAccessibilityLabel: "Your Stories",

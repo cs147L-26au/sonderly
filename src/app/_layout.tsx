@@ -52,7 +52,6 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.plum } }}>
       <Stack.Protected guard={loggedIn}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="galaxy/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={!loggedIn}>
         <Stack.Screen name="(auth)" />
