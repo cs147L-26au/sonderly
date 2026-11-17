@@ -1,7 +1,7 @@
 import { withSupabase } from "npm:@supabase/server@1";
 
 export default {
-  fetch: withSupabase({ auth: "secret" }, async (req, ctx) => {
+  fetch: withSupabase({ auth: "user"  }, async (req, ctx) => {
     try {
       const { story_id } = await req.json();
 
