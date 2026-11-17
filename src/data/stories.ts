@@ -95,26 +95,72 @@ export async function postStory(input: NewStory): Promise<Story> {
     storyId = story.id;
 
     // 3. Upload photos (if any), then save them in order.
-    if (photos.length > 0) {
-      const rows = [];
-      for (const [i, photo] of photos.entries()) {
-        const { contentType, extension } = imageType(photo.mimeType);
-        const path = `${input.authorId}/${story.id}/${randomUUID()}.${extension}`;
-        await uploadFile(PICTURES_BUCKET, path, photo.uri, contentType);
-        uploaded.push({ bucket: PICTURES_BUCKET, path });
-        rows.push({
-          story_id: story.id,
-          storage_path: path,
-          position: i + 1,
-          width: photo.width ?? null,
-          height: photo.height ?? null,
-        });
-      }
-      const { error: picturesError } = await supabase.from("pictures").insert(rows);
-      if (picturesError) throw new Error(`Couldn't save your photos: ${picturesError.message}`);
-    }
 
-    return story as Story;
+
+
+
+    if (photos.length > 0) {
+  const rows = [];
+
+  for (const [i, photo] of photos.entries()) {
+    const { contentType, extension } = imageType(photo.mimeType);
+    const path = `${input.authorId}/${story.id}/${randomUUID()}.${extension}`;
+
+    await uploadFile(
+      PICTURES_BUCKET,
+      path,
+      photo.uri,
+      contentType
+    );
+
+    uploaded.push({
+      bucket: PICTURES_BUCKET,
+      path,
+    });
+
+    rows.push({
+      story_id: story.id,
+      storage_path: path,
+      position: i + 1,
+      width: photo.width ?? null,
+      height: photo.height ?? null,
+    });
+  }
+
+  const { error: picturesError } =
+    await supabase.from("pictures").insert(rows);
+
+  if (picturesError) {
+    throw new Error(
+      `Couldn't save your photos: ${picturesError.message}`
+    );
+  }
+}
+
+// 4. Request transcription.
+// Transcription failure should NOT prevent the story from posting.
+try {
+  const { error: transcriptionError } =
+    await supabase.functions.invoke("transcribe-story", {
+      body: {
+        story_id: story.id,
+      },
+    });
+
+  if (transcriptionError) {
+    console.warn(
+      "Couldn't transcribe story:",
+      transcriptionError.message
+    );
+  }
+} catch (transcriptionError) {
+  console.warn(
+    "Couldn't transcribe story:",
+    transcriptionError
+  );
+}
+
+return story as Story;
   } catch (e) {
     await cleanUp(storyId, uploaded);
     throw e instanceof Error ? e : new Error(String(e));
