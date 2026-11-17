@@ -2,17 +2,17 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
-import { IconButton } from "../../components/IconButton";
-import { NotificationIcon, SaveIcon } from "../../components/icons";
-import { ScreenHeader } from "../../components/ScreenHeader";
-import { SkyBackground } from "../../components/SkyBackground";
-import { StorySky } from "../../components/StorySky";
-import { colors } from "../../constants/colors";
-import { spacing } from "../../constants/spacing";
-import { typography } from "../../constants/typography";
-import { logOut } from "../../data/auth";
-import { getSkyStories, type SkyStory } from "../../data/stories";
-import { useUserId } from "../../lib/auth";
+import { IconButton } from "../../../components/IconButton";
+import { NotificationIcon, SaveIcon } from "../../../components/icons";
+import { ScreenHeader } from "../../../components/ScreenHeader";
+import { SkyBackground } from "../../../components/SkyBackground";
+import { StorySky } from "../../../components/StorySky";
+import { colors } from "../../../constants/colors";
+import { spacing } from "../../../constants/spacing";
+import { typography } from "../../../constants/typography";
+import { logOut } from "../../../data/auth";
+import { getSkyStories, type SkyStory } from "../../../data/stories";
+import { useUserId } from "../../../lib/auth";
 
 /** Your Stories (Journey A step 2): each of the user's stories is a star. */
 export default function YourStoriesScreen() {
@@ -52,6 +52,7 @@ export default function YourStoriesScreen() {
           <StorySky
             personId={userId}
             stories={stories}
+            storyRoute="/story/[id]"
             emptyText="Your stars will appear here once you share a story."
           />
         )}

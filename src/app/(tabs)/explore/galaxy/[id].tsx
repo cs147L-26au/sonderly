@@ -2,15 +2,15 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
-import { IconButton } from "../../components/IconButton";
-import { BackIcon } from "../../components/icons";
-import { ScreenHeader } from "../../components/ScreenHeader";
-import { SkyBackground } from "../../components/SkyBackground";
-import { StorySky } from "../../components/StorySky";
-import { colors } from "../../constants/colors";
-import { spacing } from "../../constants/spacing";
-import { typography } from "../../constants/typography";
-import { galaxyDisplayName, getGalaxy, type Galaxy } from "../../data/profiles";
+import { IconButton } from "../../../../components/IconButton";
+import { BackIcon } from "../../../../components/icons";
+import { ScreenHeader } from "../../../../components/ScreenHeader";
+import { SkyBackground } from "../../../../components/SkyBackground";
+import { StorySky } from "../../../../components/StorySky";
+import { colors } from "../../../../constants/colors";
+import { spacing } from "../../../../constants/spacing";
+import { typography } from "../../../../constants/typography";
+import { galaxyDisplayName, getGalaxy, type Galaxy } from "../../../../data/profiles";
 
 /** A person's Galaxy, opened by tapping their galaxy on Explore. Their stories are stars. */
 export default function GalaxyScreen() {
@@ -64,6 +64,7 @@ export default function GalaxyScreen() {
             <StorySky
               personId={galaxy.profile.id}
               stories={galaxy.stories}
+              storyRoute="/explore/story/[id]"
               emptyText="No stories here yet."
             />
           </>

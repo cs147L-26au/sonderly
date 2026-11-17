@@ -3,17 +3,17 @@ import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
-import { PanView } from "../../components/PanView";
-import { ScreenHeader } from "../../components/ScreenHeader";
-import { SkyBackground } from "../../components/SkyBackground";
-import { colors } from "../../constants/colors";
-import { spacing } from "../../constants/spacing";
-import { fonts, typography } from "../../constants/typography";
-import { galaxyDisplayName as displayName, getExploreGalaxies, type ExploreGalaxy } from "../../data/profiles";
-import { useUserId } from "../../lib/auth";
-import { layoutGalaxies, type GalaxyPlacement } from "../../lib/exploreLayout";
+import { PanView } from "../../../components/PanView";
+import { ScreenHeader } from "../../../components/ScreenHeader";
+import { SkyBackground } from "../../../components/SkyBackground";
+import { colors } from "../../../constants/colors";
+import { spacing } from "../../../constants/spacing";
+import { fonts, typography } from "../../../constants/typography";
+import { galaxyDisplayName as displayName, getExploreGalaxies, type ExploreGalaxy } from "../../../data/profiles";
+import { useUserId } from "../../../lib/auth";
+import { layoutGalaxies, type GalaxyPlacement } from "../../../lib/exploreLayout";
 
-const GALAXY_ART = require("../../../assets/galaxy.png");
+const GALAXY_ART = require("../../../../assets/galaxy.png");
 const LABEL_WIDTH = 140;
 
 /**
@@ -44,7 +44,7 @@ export default function ExploreScreen() {
   );
 
   const openGalaxy = (g: ExploreGalaxy) =>
-    router.push({ pathname: "/galaxy/[id]", params: { id: g.id, name: displayName(g) } });
+    router.push({ pathname: "/explore/galaxy/[id]", params: { id: g.id, name: displayName(g) } });
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>

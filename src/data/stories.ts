@@ -177,3 +177,113 @@ export async function getSkyStories(authorId: string): Promise<SkyStory[]> {
     theme: (row.prompt as unknown as { theme: Theme }).theme,
   }));
 }
+
+/** A photo in a story, with a temporary link to show it. */
+export type StoryPhoto = {
+  id: string;
+  url: string;
+  caption: string | null;
+  width: number | null;
+  height: number | null;
+};
+
+/** Everything the story page needs, from the listener's point of view. */
+export type StoryDetail = {
+  id: string;
+  authorId: string;
+  authorUsername: string;
+  theme: Theme;
+  question: string;
+  createdAt: string;
+  durationSeconds: number | null;
+  /** Temporary link to the recording (valid for an hour), or null if the file is missing. */
+  audioUrl: string | null;
+  photos: StoryPhoto[];
+  transcript: string | null;
+  transcriptStatus: TranscriptStatus;
+  heartCount: number;
+  /** Whether the person viewing has hearted / saved it. */
+  heartedByMe: boolean;
+  savedByMe: boolean;
+};
+
+const LINK_SECONDS = 60 * 60;
+
+/** Loads one story for the story page, or null if it no longer exists. */
+export async function getStoryDetail(storyId: string, myId: string): Promise<StoryDetail | null> {
+  const { data: row, error } = await supabase
+    .from("stories")
+    .select(
+      "id, author_id, audio_path, duration_seconds, transcript, transcript_status, created_at," +
+        " prompt:prompts(theme, question), author:profiles!author_id(username)," +
+        " pictures(id, storage_path, caption, position, width, height)",
+    )
+    .eq("id", storyId)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load this story: ${error.message}`);
+  if (!row) return null;
+  const story = row as unknown as {
+    id: string;
+    author_id: string;
+    audio_path: string;
+    duration_seconds: number | null;
+    transcript: string | null;
+    transcript_status: TranscriptStatus;
+    created_at: string;
+    prompt: { theme: Theme; question: string };
+    author: { username: string };
+    pictures: Omit<Picture, "story_id" | "created_at">[];
+  };
+
+  const pictures = [...story.pictures].sort((a, b) => a.position - b.position);
+
+  const [audio, photoLinks, hearts, myHeart, mySave] = await Promise.all([
+    supabase.storage.from(AUDIO_BUCKET).createSignedUrl(story.audio_path, LINK_SECONDS),
+    pictures.length > 0
+      ? supabase.storage.from(PICTURES_BUCKET).createSignedUrls(pictures.map((p) => p.storage_path), LINK_SECONDS)
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("story_reaction_counts")
+      .select("count")
+      .eq("story_id", storyId)
+      .eq("type", "heart")
+      .maybeSingle(),
+    supabase
+      .from("reactions")
+      .select("type")
+      .eq("story_id", storyId)
+      .eq("user_id", myId)
+      .maybeSingle(),
+    supabase
+      .from("saved_stories")
+      .select("story_id")
+      .eq("story_id", storyId)
+      .eq("user_id", myId)
+      .maybeSingle(),
+  ]);
+  // A missing file (audio or photo) shouldn't hide the rest of the story.
+  const failed = [hearts, myHeart, mySave].find((r) => r.error);
+  if (failed?.error) throw new Error(`Couldn't load this story: ${failed.error.message}`);
+  if (audio.error) console.warn(`Recording missing for story ${story.id} (${story.audio_path}):`, audio.error.message);
+  if (photoLinks.error) console.warn(`Photos missing for story ${story.id}:`, photoLinks.error.message);
+
+  return {
+    id: story.id,
+    authorId: story.author_id,
+    authorUsername: story.author.username,
+    theme: story.prompt.theme,
+    question: story.prompt.question,
+    createdAt: story.created_at,
+    durationSeconds: story.duration_seconds,
+    audioUrl: audio.data?.signedUrl ?? null,
+    photos: pictures.flatMap((p, i) => {
+      const url = photoLinks.data?.[i]?.signedUrl;
+      return url ? [{ id: p.id, url, caption: p.caption, width: p.width, height: p.height }] : [];
+    }),
+    transcript: story.transcript,
+    transcriptStatus: story.transcript_status,
+    heartCount: hearts.data?.count ?? 0,
+    heartedByMe: myHeart.data?.type === "heart",
+    savedByMe: mySave.data !== null,
+  };
+}
