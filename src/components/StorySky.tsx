@@ -7,7 +7,7 @@ import { spacing } from "../constants/spacing";
 import { themeLabel } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import type { SkyStory } from "../data/stories";
-import { LABEL_WIDTH, layoutSky, STAR_SIZE } from "../lib/skyLayout";
+import { type BackgroundStar, LABEL_WIDTH, layoutSky, STAR_SIZE } from "../lib/skyLayout";
 import { StarIcon } from "./StarIcon";
 
 type Props = {
@@ -42,23 +42,18 @@ export function StorySky({ personId, stories, emptyText }: Props) {
         setScreen({ width, height });
       }}
     >
-      {stories.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={[typography.body, { textAlign: "center" }]}>{emptyText}</Text>
+      {!layout ? null : stories.length === 0 ? (
+        // An empty sky still gets its small background stars.
+        <View style={{ flex: 1 }}>
+          <BackgroundStars stars={layout.stars} width={screen.width} height={layout.height} />
+          <View style={styles.empty}>
+            <Text style={[typography.body, { textAlign: "center" }]}>{emptyText}</Text>
+          </View>
         </View>
-      ) : layout ? (
+      ) : (
         <ScrollView showsVerticalScrollIndicator={false}>
           <View style={{ height: layout.height }}>
-            <Svg
-              width={screen.width}
-              height={layout.height}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            >
-              {layout.stars.map((s, i) => (
-                <Circle key={i} cx={s.x} cy={s.y} r={s.r} fill={colors.white} opacity={s.opacity} />
-              ))}
-            </Svg>
+            <BackgroundStars stars={layout.stars} width={screen.width} height={layout.height} />
 
             {stories.map((story, i) => {
               const { x, y } = layout.placements[i];
@@ -80,8 +75,19 @@ export function StorySky({ personId, stories, emptyText }: Props) {
             })}
           </View>
         </ScrollView>
-      ) : null}
+      )}
     </View>
+  );
+}
+
+/** The small, faint white dots scattered behind the story stars. */
+function BackgroundStars({ stars, width, height }: { stars: BackgroundStar[]; width: number; height: number }) {
+  return (
+    <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      {stars.map((s, i) => (
+        <Circle key={i} cx={s.x} cy={s.y} r={s.r} fill={colors.white} opacity={s.opacity} />
+      ))}
+    </Svg>
   );
 }
 
