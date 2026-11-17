@@ -1,3 +1,9 @@
+import {
+  Montserrat_400Regular,
+  Montserrat_500Medium,
+  Montserrat_600SemiBold,
+  useFonts,
+} from "@expo-google-fonts/montserrat";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
@@ -5,8 +11,9 @@ import { useEffect } from "react";
 import { colors } from "../constants/colors";
 import { AuthProvider, useAuth } from "../lib/auth";
 
-// Keep the splash screen up until we know whether someone is logged in, so
-// returning users never see a flash of the login screen.
+// Keep the splash screen up until the fonts are loaded and we know whether
+// someone is logged in, so returning users never see a flash of the login
+// screen (or of text in the wrong font).
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -24,12 +31,20 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const { session, isLoading } = useAuth();
+  const [fontsLoaded, fontError] = useFonts({
+    Montserrat_400Regular,
+    Montserrat_500Medium,
+    Montserrat_600SemiBold,
+  });
+  // If the fonts fail to load, carry on with the system font rather than hang.
+  const fontsReady = fontsLoaded || fontError !== null;
+  const isReady = !isLoading && fontsReady;
 
   useEffect(() => {
-    if (!isLoading) SplashScreen.hideAsync();
-  }, [isLoading]);
+    if (isReady) SplashScreen.hideAsync();
+  }, [isReady]);
 
-  if (isLoading) return null; // splash screen is still showing
+  if (!isReady) return null; // splash screen is still showing
 
   const loggedIn = session !== null;
 

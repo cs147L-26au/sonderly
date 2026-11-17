@@ -7,7 +7,7 @@ import { PrimaryButton } from "../../components/PrimaryButton";
 import { TextField } from "../../components/TextField";
 import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
-import { typography } from "../../constants/typography";
+import { fonts, typography } from "../../constants/typography";
 import { emailProblem, MIN_PASSWORD_LENGTH, passwordProblem, signUp } from "../../data/auth";
 import { usernameProblem } from "../../data/profiles";
 
@@ -56,7 +56,7 @@ export default function SignUpScreen() {
     // Only shown if email confirmation is turned on in Supabase.
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.plum, justifyContent: "center", padding: spacing.md, gap: spacing.md }}>
-        <Text style={typography.h2} accessibilityRole="header">
+        <Text style={typography.header} accessibilityRole="header">
           Check your email
         </Text>
         <Text style={[typography.body, { color: colors.blush }]}>
@@ -77,7 +77,7 @@ export default function SignUpScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ gap: spacing.xs }}>
-            <Text style={typography.h1} accessibilityRole="header">
+            <Text style={typography.header} accessibilityRole="header">
               Create an account
             </Text>
             <Text style={[typography.body, { color: colors.blush }]}>
@@ -150,7 +150,7 @@ export default function SignUpScreen() {
             <PrimaryButton label="Create account" onPress={submit} disabled={!canSubmit} loading={loading} />
             <Text style={[typography.body, { textAlign: "center" }]}>
               Already have an account?{" "}
-              <Link href="/login" replace style={{ color: colors.daffodil, fontWeight: "600" }}>
+              <Link href="/login" replace style={{ color: colors.daffodil, fontFamily: fonts.semiBold }}>
                 Log in
               </Link>
             </Text>

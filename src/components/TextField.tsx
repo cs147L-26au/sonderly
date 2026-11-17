@@ -2,7 +2,7 @@ import { Text, TextInput, View, type TextInputProps } from "react-native";
 
 import { colors } from "../constants/colors";
 import { minTouchTarget, radius, spacing } from "../constants/spacing";
-import { typography } from "../constants/typography";
+import { fonts, typography } from "../constants/typography";
 
 type Props = TextInputProps & {
   label: string;
@@ -22,7 +22,7 @@ export function TextField({ label, message, error, valid, prefix, style, ...inpu
 
   return (
     <View style={{ gap: spacing.xs }}>
-      <Text style={[typography.body, { fontWeight: "600" }]}>{label}</Text>
+      <Text style={[typography.body, { fontFamily: fonts.semiBold }]}>{label}</Text>
       <View
         style={{
           flexDirection: "row",
@@ -43,10 +43,11 @@ export function TextField({ label, message, error, valid, prefix, style, ...inpu
             {
               flex: 1,
               alignSelf: "stretch",
-              // Body size and weight, but no lineHeight: on iOS a lineHeight on a
+              // Body font and size, but no lineHeight: on iOS a lineHeight on a
               // one-line input pushes the text down and clips its bottom.
               fontSize: typography.body.fontSize,
-              fontWeight: typography.body.fontWeight,
+              fontFamily: typography.body.fontFamily,
+              letterSpacing: typography.body.letterSpacing,
               color: colors.spaceGray,
               paddingVertical: 0,
               textAlignVertical: "center", // Android
