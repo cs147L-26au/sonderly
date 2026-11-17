@@ -16,7 +16,7 @@ export default {
       const { data: story, error: storyError } =
         await ctx.supabaseAdmin
           .from("stories")
-          .select("id, audio_path")
+          .select("id, audio_path, author_id")
           .eq("id", story_id)
           .single();
 
@@ -25,6 +25,12 @@ export default {
           `Could not find story: ${storyError?.message ?? "unknown error"}`
         );
       }
+      if (story.author_id !== ctx.userClaims.sub) {
+        return Response.json(
+          { error: "You can only transcribe your own stories" },
+          { status: 403 }
+  );
+}
 
       // 2. Download the audio from Supabase Storage
       const { data: audioBlob, error: audioError } =
