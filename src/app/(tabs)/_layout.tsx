@@ -1,12 +1,22 @@
 import { Tabs } from "expo-router";
+import type { BottomTabBarButtonProps } from "expo-router/tabs";
+import { Pressable } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CreateStoryIcon, ExploreIcon, HomeIcon } from "../../components/icons";
 import { colors } from "../../constants/colors";
-import { iconSize } from "../../constants/spacing";
+import { iconSize, spacing } from "../../constants/spacing";
+import { fonts } from "../../constants/typography";
+
+/** Tall enough for an icon with its label under it, on phones with no home indicator. */
+const MIN_BAR_HEIGHT = 60;
+/** The navigation library's own bar height, above the home indicator. */
+const DEFAULT_BAR_HEIGHT = 49;
 
 /**
  * Bottom tab navigation (ticket S1-12), following the med-fi:
- * three icon-only tabs, in this order: Your Stories, Share, Explore.
+ * three tabs, in this order: Your Stories, Share, Explore, each an icon with
+ * a short label under it (Home, Add, Explore).
  * Activity is opened from the bell in the Your Stories header instead of a tab.
  *
  * Shown only when logged in (see src/app/_layout.tsx).
@@ -19,18 +29,23 @@ import { iconSize } from "../../constants/spacing";
  * or it will cover the tab bar.
  */
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false, // icon-only, like the med-fi; names are still read by screen readers
         tabBarActiveTintColor: colors.daffodil,
         tabBarInactiveTintColor: colors.white,
         tabBarStyle: {
           backgroundColor: colors.plum,
           borderTopWidth: 0,
+          height: Math.max(DEFAULT_BAR_HEIGHT + insets.bottom, MIN_BAR_HEIGHT),
+          // The height already includes the home-indicator area. Without
+          // this it's also added as bottom padding, which pushes the icons up.
+          paddingBottom: 0,
         },
-        tabBarItemStyle: { paddingTop: 8 },
+        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12, marginTop: spacing.xxs },
+        tabBarButton: CenteredTabButton,
         sceneStyle: { backgroundColor: colors.plum },
       }}
     >
@@ -38,6 +53,7 @@ export default function TabsLayout() {
         name="(home)"
         options={{
           title: "Your Stories",
+          tabBarLabel: "Home",
           tabBarAccessibilityLabel: "Your Stories",
           tabBarIcon: ({ color }) => <HomeIcon size={iconSize.lg} color={color} />,
         }}
@@ -46,6 +62,7 @@ export default function TabsLayout() {
         name="share"
         options={{
           title: "Share",
+          tabBarLabel: "Add",
           tabBarAccessibilityLabel: "Share a story",
           tabBarIcon: ({ color }) => <CreateStoryIcon size={iconSize.lg} color={color} />,
         }}
@@ -63,5 +80,18 @@ export default function TabsLayout() {
       <Tabs.Screen name="activity" options={{ href: null }} />
       <Tabs.Screen name="saved" options={{ href: null }} />
     </Tabs>
+  );
+}
+
+/**
+ * The library's tab button always puts the icon and label at the top of the
+ * tab. This one centers them in the full height of the bar instead.
+ */
+// href, pressOpacity and hoverEffect only matter on web; ref isn't needed.
+function CenteredTabButton({ style, children, href, pressOpacity, hoverEffect, ref, ...rest }: BottomTabBarButtonProps) {
+  return (
+    <Pressable {...rest} style={[style, { justifyContent: "center" }]}>
+      {children}
+    </Pressable>
   );
 }
