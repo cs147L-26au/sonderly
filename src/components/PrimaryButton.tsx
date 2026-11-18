@@ -10,10 +10,21 @@ type Props = {
   disabled?: boolean;
   /** Shows a spinner and blocks taps while something is in progress. */
   loading?: boolean;
+  /** Background color. Defaults to Daffodil. */
+  color?: string;
+  /** Label and spinner color. Defaults to Plum. */
+  textColor?: string;
 };
 
-/** Full-width Daffodil pill button with Plum text. */
-export function PrimaryButton({ label, onPress, disabled, loading }: Props) {
+/** Full-width pill button: Daffodil with Plum text unless colors are given. */
+export function PrimaryButton({
+  label,
+  onPress,
+  disabled,
+  loading,
+  color = colors.daffodil,
+  textColor = colors.plum,
+}: Props) {
   const inactive = disabled || loading;
   return (
     <Pressable
@@ -25,7 +36,7 @@ export function PrimaryButton({ label, onPress, disabled, loading }: Props) {
         alignSelf: "stretch",
         minHeight: minTouchTarget + 4,
         borderRadius: radius.full,
-        backgroundColor: colors.daffodil,
+        backgroundColor: color,
         flexDirection: "row",
         gap: spacing.xs,
         alignItems: "center",
@@ -34,8 +45,8 @@ export function PrimaryButton({ label, onPress, disabled, loading }: Props) {
         opacity: disabled && !loading ? 0.5 : pressed ? 0.8 : 1,
       })}
     >
-      {loading && <ActivityIndicator color={colors.plum} />}
-      <Text style={[typography.button, { color: colors.plum }]}>{label}</Text>
+      {loading && <ActivityIndicator color={textColor} />}
+      <Text style={[typography.button, { color: textColor }]}>{label}</Text>
     </Pressable>
   );
 }

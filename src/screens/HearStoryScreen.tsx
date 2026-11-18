@@ -42,8 +42,7 @@ import { useUserId } from "../lib/auth";
 
 const SKIP_SECONDS = 10;
 
-// Translucent dusk for the prompt card and the secondary buttons.
-const CARD = "rgba(117, 80, 111, 0.75)";
+const CARD = colors.card;
 const TRACK = "rgba(255, 255, 255, 0.25)";
 
 const PLAY_SIZE = 80;
