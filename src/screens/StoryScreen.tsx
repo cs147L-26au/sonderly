@@ -1,3 +1,6 @@
+// Earlier story page, kept for reference. No route uses it; both story routes
+// now use HearStoryScreen. Its saving, hearts and photos are still to be
+// ported over (the transcript sheet already has been).
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";

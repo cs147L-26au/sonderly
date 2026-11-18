@@ -24,6 +24,8 @@ export {
   MessageSquare as CommentIcon,
   Pause as PauseIcon,
   Play as PlayIcon,
+  RotateCcw as SkipBackIcon,
+  RotateCw as SkipForwardIcon,
   Square as StopRecordingIcon,
   NotebookPen as NotesIcon,
   Trash as TrashIcon,
