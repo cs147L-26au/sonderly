@@ -6,7 +6,7 @@
  * open the screen instead of reshuffling on each load.
  */
 
-import { seededRandom, shuffle } from "./random";
+import { seededRandom } from "./random";
 
 // The galaxy art (assets/galaxy.png) is 600 x 990.
 const ART_ASPECT = 990 / 600;
@@ -49,8 +49,8 @@ export function galaxyWidth(storyCount: number) {
 
 /**
  * Lays out galaxies on a grid of cells sized to fit them all (and at least
- * MIN_SCREENS screens), placing each in a shuffled cell with some jitter so
- * it looks scattered rather than gridded.
+ * MIN_SCREENS screens), filling cells from the center outward, with some
+ * jitter so it looks scattered rather than gridded.
  */
 export function layoutGalaxies(
   galaxies: { id: string; storyCount: number }[],
@@ -63,12 +63,23 @@ export function layoutGalaxies(
   const width = cols * CELL;
   const height = rows * CELL;
 
-  // Spread galaxies across all cells. Sorting by id keeps the order stable.
-  const cells = shuffle(
-    Array.from({ length: cols * rows }, (_, i) => i),
-    seededRandom("explore"),
+  // Fill cells from the center outward, so the screen (which opens centered)
+  // always shows galaxies. A little seeded jitter on each cell's distance
+  // keeps the rings from filling in a visible pattern; it stays under one
+  // cell, so the center cell is always taken first.
+  const cellRand = seededRandom("explore");
+  const cells = Array.from({ length: cols * rows }, (_, i) => {
+    const dx = (i % cols) * CELL + CELL / 2 - width / 2;
+    const dy = Math.floor(i / cols) * CELL + CELL / 2 - height / 2;
+    return { i, d: Math.hypot(dx, dy) + cellRand() * CELL * 0.9 };
+  })
+    .sort((a, b) => a.d - b.d)
+    .map((c) => c.i);
+  // Most stories first, so the biggest galaxies sit nearest the middle.
+  // Ties sort by id to keep the order stable.
+  const sorted = [...galaxies].sort(
+    (a, b) => b.storyCount - a.storyCount || (a.id < b.id ? -1 : 1),
   );
-  const sorted = [...galaxies].sort((a, b) => (a.id < b.id ? -1 : 1));
   const byId = new Map<string, GalaxyPlacement>();
 
   sorted.forEach((g, i) => {
