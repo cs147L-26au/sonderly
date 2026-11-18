@@ -11,7 +11,9 @@
  * The expand button in its top right grows it to cover everything below the
  * header, play controls included.
  *
- * Not wired up yet: saving to the database, hearts, photos. The Comment
+ * Photos orbit the star when the story has any; tapping one shows it large.
+ *
+ * Not wired up yet: saving to the database, hearts. The Comment
  * button does nothing yet, and Save only toggles on screen. The earlier story
  * page, src/screens/StoryScreen.tsx, has these and is kept for reference
  * while they are ported.
@@ -22,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, LayoutAnimation, Pressable, ScrollView, Text, View } from "react-native";
 
 import { IconButton } from "../components/IconButton";
+import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import { ScreenHeader } from "../components/ScreenHeader";
 import {
   BackIcon,
@@ -50,10 +53,13 @@ const SKIP_SECONDS = 10;
 const CARD = colors.card;
 const TRACK = "rgba(255, 255, 255, 0.25)";
 
-const PLAY_SIZE = 80;
+const PLAY_SIZE = 64;
 const ACTION_SIZE = 52;
 const THUMB_SIZE = 14;
+/** Space above and below the elapsed / remaining times under the progress bar. */
+const TIME_GAP = spacing.xxs;
 const PAGE_PADDING_TOP = spacing.md;
+const PAGE_PADDING_BOTTOM = spacing.md;
 const SCROLLBAR_WIDTH = 4;
 const SCROLLBAR_MIN_THUMB = 32;
 
@@ -157,7 +163,7 @@ function Player({ story }: { story: StoryDetail }) {
         flex: 1,
         paddingTop: PAGE_PADDING_TOP,
         paddingHorizontal: spacing.lg,
-        paddingBottom: spacing.xl,
+        paddingBottom: PAGE_PADDING_BOTTOM,
       }}
     >
       {/* Prompt card and star */}
@@ -177,7 +183,11 @@ function Player({ story }: { story: StoryDetail }) {
           style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
           onLayout={(e) => setStarArea({ y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height })}
         >
-          <StarIcon size={160} glow accessibilityElementsHidden importantForAccessibility="no" />
+          {story.photos.length > 0 ? (
+            <OrbitingPhotos photos={story.photos} playing={status.playing} />
+          ) : (
+            <StarIcon size={160} glow accessibilityElementsHidden importantForAccessibility="no" />
+          )}
         </View>
       </View>
 
@@ -187,7 +197,9 @@ function Player({ story }: { story: StoryDetail }) {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          marginBottom: spacing.lg,
+          // Matches the space below the bar (times plus their gaps), so the
+          // bar's line sits midway between this row and the play button.
+          marginBottom: TIME_GAP + timeText.lineHeight + TIME_GAP,
         }}
       >
         <RoundButton icon={CommentIcon} label="Comment" onPress={() => {}} />
@@ -249,7 +261,7 @@ function Player({ story }: { story: StoryDetail }) {
         />
       </Pressable>
       <View
-        style={{ flexDirection: "row", justifyContent: "space-between", marginTop: spacing.xs }}
+        style={{ flexDirection: "row", justifyContent: "space-between", marginTop: TIME_GAP }}
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden
       >
@@ -270,7 +282,7 @@ function Player({ story }: { story: StoryDetail }) {
           alignItems: "center",
           justifyContent: "center",
           gap: spacing.xl,
-          marginTop: spacing.md,
+          marginTop: TIME_GAP,
         }}
       >
         <SkipButton
@@ -296,9 +308,9 @@ function Player({ story }: { story: StoryDetail }) {
           })}
         >
           {status.playing ? (
-            <PauseIcon size={36} color={colors.white} fill={colors.white} />
+            <PauseIcon size={28} color={colors.white} fill={colors.white} />
           ) : (
-            <PlayIcon size={36} color={colors.white} fill={colors.white} style={{ marginLeft: 4 }} />
+            <PlayIcon size={28} color={colors.white} fill={colors.white} style={{ marginLeft: 3 }} />
           )}
         </Pressable>
 
@@ -322,7 +334,7 @@ function Player({ story }: { story: StoryDetail }) {
           onClose={() => openTranscript(false)}
           style={
             transcriptExpanded
-              ? { top: spacing.md, bottom: spacing.xl }
+              ? { top: spacing.md, bottom: PAGE_PADDING_BOTTOM }
               : {
                   top: PAGE_PADDING_TOP + starArea!.y + spacing.md,
                   height: starArea!.height - spacing.md * 2,
