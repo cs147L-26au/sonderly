@@ -1,0 +1,8 @@
+# Edge Function settings used by `supabase functions deploy`.
+
+# The database calls transcribe-story with the project's secret key, not a
+# user's sign-in token, so the platform's own JWT check has to be off for it
+# to get through. The function still checks every caller itself (a signed-in
+# user, or the secret key).
+[functions.transcribe-story]
+verify_jwt = false
