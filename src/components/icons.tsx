@@ -33,6 +33,8 @@ export {
   Compass as ExploreIcon,
   FileText as TranscriptIcon,
   X as CloseIcon,
+  Maximize2 as ExpandIcon,
+  Minimize2 as CollapseIcon,
 } from "lucide-react-native";
 
 export type { LucideIcon, LucideProps as IconProps } from "lucide-react-native";
