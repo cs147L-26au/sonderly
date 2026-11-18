@@ -26,6 +26,7 @@ export {
   Play as PlayIcon,
   RotateCcw as SkipBackIcon,
   RotateCw as SkipForwardIcon,
+  RefreshCw as RefreshIcon,
   Square as StopRecordingIcon,
   NotebookPen as NotesIcon,
   Trash as TrashIcon,

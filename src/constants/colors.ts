@@ -20,6 +20,11 @@ export const colors = {
   // "Red (Apple Accent)". The palette lists #34C759, but that is Apple's system
   // green; the swatch and the name are red, so this uses Apple's system red.
   red: "#FF3B30",
+
+  // Surfaces
+  // Translucent dusk for cards and secondary buttons over the sky background,
+  // e.g. the prompt card on "Hear a story about..." and the Share topic tiles.
+  card: "rgba(117, 80, 111, 0.75)",
 } as const;
 
 export type ColorToken = keyof typeof colors;
