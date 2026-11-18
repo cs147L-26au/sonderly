@@ -1,20 +1,15 @@
 /**
- * ALTERNATIVE story page, kept for reference. NOT used by any route yet.
+ * The story page, used by both story routes (Your Stories and Explore).
  *
  * Tommy's "Hear a story about..." layout, based on the mock in
  * docs/hear-story-mock.png: prompt card, glowing star, Comment / Transcript /
  * Save row, progress bar with elapsed and remaining time, and a pink Play
  * with skip back / forward 10 seconds.
  *
- * The live story page is src/screens/StoryScreen.tsx. This file uses the same
- * data (getStoryDetail), so to try it, point the two route files at it:
- *   src/app/(tabs)/(home)/story/[id].tsx
- *   src/app/(tabs)/explore/story/[id].tsx
- * by changing "screens/StoryScreen" to "screens/HearStoryScreen".
- *
- * Not wired up here (StoryScreen has them): saving to the database, hearts,
- * the transcript sheet, photos. Comment and Transcript buttons do nothing yet,
- * and Save only toggles on screen.
+ * Not wired up yet: saving to the database, hearts, the transcript sheet,
+ * photos. Comment and Transcript buttons do nothing yet, and Save only toggles
+ * on screen. The earlier story page, src/screens/StoryScreen.tsx, has these
+ * and is kept for reference while they are ported.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
