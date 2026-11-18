@@ -17,6 +17,7 @@ export default function SignUpScreen() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkEmail, setCheckEmail] = useState(false);
@@ -33,7 +34,13 @@ export default function SignUpScreen() {
   const passwordIssue = password.length > 0 ? passwordProblem(password) : null;
   const passwordValid = password.length > 0 && !passwordIssue;
 
-  const canSubmit = usernameValid && emailValid && passwordValid;
+  // Only call it a mismatch once they've typed something that can't become the
+  // password, so it doesn't flash red while they're still typing it.
+  const confirmIssue =
+    confirmPassword.length > 0 && !password.startsWith(confirmPassword) ? "Passwords don't match." : null;
+  const confirmValid = passwordValid && confirmPassword === password;
+
+  const canSubmit = usernameValid && emailValid && passwordValid && confirmValid;
 
   async function submit() {
     if (!canSubmit || loading) return;
@@ -132,11 +139,27 @@ export default function SignUpScreen() {
               autoCapitalize="none"
               autoComplete="new-password"
               textContentType="newPassword"
-              returnKeyType="go"
-              onSubmitEditing={submit}
+              returnKeyType="next"
               message={passwordValid ? VALID_MESSAGE : passwordIssue ?? `At least ${MIN_PASSWORD_LENGTH} characters.`}
               error={!!passwordIssue}
               valid={passwordValid}
+            />
+            <TextField
+              label="Confirm password"
+              value={confirmPassword}
+              onChangeText={(t) => {
+                setConfirmPassword(t);
+                setError(null);
+              }}
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="go"
+              onSubmitEditing={submit}
+              message={confirmValid ? "Passwords match!" : confirmIssue ?? "Type your password again."}
+              error={!!confirmIssue}
+              valid={confirmValid}
             />
           </View>
 
