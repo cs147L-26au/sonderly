@@ -79,7 +79,8 @@ export async function postStory(input: NewStory): Promise<Story> {
     await uploadFile(AUDIO_BUCKET, audioPath, input.audioUri, "audio/mp4");
     uploaded.push({ bucket: AUDIO_BUCKET, path: audioPath });
 
-    // 2. Save the story. Transcript fields are set by the database.
+    // 2. Save the story. Saving it asks for a transcript (a database trigger
+    // calls the transcribe-story function), so the app doesn't need to.
     const { data: story, error } = await supabase
       .from("stories")
       .insert({
@@ -135,29 +136,6 @@ export async function postStory(input: NewStory): Promise<Story> {
       `Couldn't save your photos: ${picturesError.message}`
     );
   }
-}
-
-// 4. Request transcription.
-// Transcription failure should NOT prevent the story from posting.
-try {
-  const { error: transcriptionError } =
-    await supabase.functions.invoke("transcribe-story", {
-      body: {
-        story_id: story.id,
-      },
-    });
-
-  if (transcriptionError) {
-    console.warn(
-      "Couldn't transcribe story:",
-      transcriptionError.message
-    );
-  }
-} catch (transcriptionError) {
-  console.warn(
-    "Couldn't transcribe story:",
-    transcriptionError
-  );
 }
 
 return story as Story;
