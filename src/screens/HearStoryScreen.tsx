@@ -6,20 +6,23 @@
  * Save row, progress bar with elapsed and remaining time, and a pink Play
  * with skip back / forward 10 seconds.
  *
- * Not wired up yet: saving to the database, hearts, the transcript sheet,
- * photos. Comment and Transcript buttons do nothing yet, and Save only toggles
- * on screen. The earlier story page, src/screens/StoryScreen.tsx, has these
- * and is kept for reference while they are ported.
+ * Transcript opens a sheet with the story's transcript.
+ *
+ * Not wired up yet: saving to the database, hearts, photos. The Comment
+ * button does nothing yet, and Save only toggles on screen. The earlier story
+ * page, src/screens/StoryScreen.tsx, has these and is kept for reference
+ * while they are ported.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "../components/IconButton";
 import {
   BackIcon,
+  CloseIcon,
   CommentIcon,
   PauseIcon,
   PlayIcon,
@@ -99,6 +102,7 @@ function Player({ story }: { story: StoryDetail }) {
   const player = useAudioPlayer(story.audioUrl ? { uri: story.audioUrl } : null);
   const status = useAudioPlayerStatus(player);
   const [saved, setSaved] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
   const [trackWidth, setTrackWidth] = useState(0);
 
   // Play even when the iPhone's silent switch is on.
@@ -169,7 +173,7 @@ function Player({ story }: { story: StoryDetail }) {
       >
         <RoundButton icon={CommentIcon} label="Comment" onPress={() => {}} />
         <Pressable
-          onPress={() => {}}
+          onPress={() => setShowTranscript(true)}
           accessibilityRole="button"
           accessibilityLabel="Transcript"
           style={({ pressed }) => ({
@@ -284,7 +288,51 @@ function Player({ story }: { story: StoryDetail }) {
           onPress={() => seek(elapsed + SKIP_SECONDS)}
         />
       </View>
+
+      <TranscriptSheet story={story} visible={showTranscript} onClose={() => setShowTranscript(false)} />
     </View>
+  );
+}
+
+/** The transcript, slid up over the page. The audio keeps playing behind it. */
+function TranscriptSheet({ story, visible, onClose }: { story: StoryDetail; visible: boolean; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const text =
+    story.transcriptStatus === "ready" && story.transcript
+      ? story.transcript
+      : story.transcriptStatus === "failed"
+        ? "A transcript isn't available for this story."
+        : "Transcript coming soon.";
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable
+        style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }}
+        onPress={onClose}
+        accessibilityLabel="Close transcript"
+      />
+      <View
+        style={{
+          maxHeight: "70%",
+          backgroundColor: colors.plum,
+          borderTopLeftRadius: radius.md * 2,
+          borderTopRightRadius: radius.md * 2,
+          paddingHorizontal: spacing.lg,
+          paddingTop: spacing.sm,
+          paddingBottom: insets.bottom + spacing.md,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={[typography.button, { color: colors.white, flex: 1 }]} accessibilityRole="header">
+            Transcript
+          </Text>
+          <IconButton icon={CloseIcon} label="Close transcript" onPress={onClose} />
+        </View>
+        <ScrollView contentContainerStyle={{ paddingBottom: spacing.md }}>
+          <Text style={[typography.body, { fontSize: 18, lineHeight: 28 }]}>{text}</Text>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 
