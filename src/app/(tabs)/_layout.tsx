@@ -17,13 +17,15 @@ const DEFAULT_BAR_HEIGHT = 49;
  * Bottom tab navigation (ticket S1-12), following the med-fi:
  * three tabs, in this order: Your Stories, Share, Explore, each an icon with
  * a short label under it (Home, Add, Explore).
- * Activity is opened from the bell in the Your Stories header instead of a tab.
+ * Notifications (activity) is opened from the bell in the Your Stories header
+ * instead of a tab.
  *
  * Shown only when logged in (see src/app/_layout.tsx).
  *
  * Your Stories and Explore are folders, each with its own stack, so screens
  * opened from them (a Galaxy, a story) keep the tab bar:
- *   (home)/   index (Your Stories), story/[id], reply/[id]
+ *   (home)/   index (Your Stories), activity (Notifications), story/[id],
+ *             reply/[id], comments/[id]
  *   explore/  index, galaxy/[id], story/[id], reply/[id]
  * Put any new screen inside the tab it's opened from, not at the top level,
  * or it will cover the tab bar.
@@ -77,7 +79,6 @@ export default function TabsLayout() {
       />
 
       {/* Not tabs: hidden from the tab bar */}
-      <Tabs.Screen name="activity" options={{ href: null }} />
       <Tabs.Screen name="saved" options={{ href: null }} />
     </Tabs>
   );

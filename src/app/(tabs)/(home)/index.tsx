@@ -11,6 +11,7 @@ import { colors } from "../../../constants/colors";
 import { spacing } from "../../../constants/spacing";
 import { typography } from "../../../constants/typography";
 import { logOut } from "../../../data/auth";
+import { getUnreadCommentCounts } from "../../../data/notifications";
 import { getSkyStories, type SkyStory } from "../../../data/stories";
 import { useUserId } from "../../../lib/auth";
 
@@ -20,14 +21,22 @@ export default function YourStoriesScreen() {
   const userId = useUserId();
   const [stories, setStories] = useState<SkyStory[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Unread comments per story, for the red badges on the stars. */
+  const [unread, setUnread] = useState<Record<string, number>>({});
+  const hasUnread = Object.keys(unread).length > 0;
 
-  // Reload whenever the tab is opened, so a newly posted story shows up.
+  // Reload whenever the tab is opened, so a newly posted story shows up, and
+  // badges update after reading comments.
   useFocusEffect(
     useCallback(() => {
       setError(null);
       getSkyStories(userId)
         .then(setStories)
         .catch((e: Error) => setError(e.message));
+      // Badges are extra: if they don't load, still show the stars.
+      getUnreadCommentCounts(userId)
+        .then(setUnread)
+        .catch((e: Error) => console.warn(e.message));
     }, [userId]),
   );
 
@@ -35,7 +44,32 @@ export default function YourStoriesScreen() {
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
       <ScreenHeader
         title="Your Stories"
-        left={<IconButton icon={NotificationIcon} label="Activity" onPress={() => router.push("/activity")} />}
+        left={
+          <View>
+            <IconButton
+              icon={NotificationIcon}
+              label={hasUnread ? "Notifications, new comments" : "Notifications"}
+              onPress={() => router.push("/activity")}
+            />
+            {/* A red dot on the bell while any comment is unread */}
+            {hasUnread && (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  top: 8,
+                  right: 8,
+                  width: 10,
+                  height: 10,
+                  borderRadius: 5,
+                  backgroundColor: colors.red,
+                  borderWidth: 1.5,
+                  borderColor: colors.plum,
+                }}
+              />
+            )}
+          </View>
+        }
         right={<IconButton icon={SaveIcon} label="Saved stories" onPress={() => router.push("/saved")} />}
       />
 
@@ -53,6 +87,8 @@ export default function YourStoriesScreen() {
             personId={userId}
             stories={stories}
             storyRoute="/story/[id]"
+            badges={unread}
+            onBadgePress={(id) => router.push({ pathname: "/comments/[id]", params: { id } })}
             emptyText="Your stars will appear here once you share a story."
           />
         )}
