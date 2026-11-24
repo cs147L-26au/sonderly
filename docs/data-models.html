@@ -105,6 +105,7 @@
   <tr><td>audio_path</td><td>text</td><td>Yes</td><td>Location of the story recording in Storage.</td></tr>
   <tr><td>duration_seconds</td><td>number</td><td>No</td><td>Length of the recording, for the player.</td></tr>
   <tr><td>transcript</td><td>text</td><td>No</td><td>The written text of the recording. Empty until transcription finishes.</td></tr>
+  <tr><td>transcript_segments</td><td>list of { start, end, text }</td><td>No</td><td>The transcript as spoken phrases, each with when it starts and ends (seconds into the recording). The story page uses it to highlight the line being said. Empty for stories transcribed before it was added.</td></tr>
   <tr><td>transcript_status</td><td>pending, ready or failed</td><td>Yes</td><td>Starts as pending when the story is posted. The app shows "Transcript coming soon" while pending.</td></tr>
   <tr><td>created_at</td><td>date and time</td><td>Yes</td><td>When it was posted. Used to sort a Galaxy.</td></tr>
 </table>
@@ -195,7 +196,7 @@
   <tr><th>Action</th><th>Steps</th><th>Tables and storage used</th></tr>
   <tr><td>Create a story</td><td>1. Pick a theme<br>2. Get a prompt for that theme<br>3. Record an answer and pick photos<br>4. Post: upload the audio, save the story, then upload and save the photos<br>5. In the background, the transcription function writes the transcript and marks it ready (or failed)</td><td><code>prompts</code>, story-audio, <code>stories</code>, story-pictures, <code>pictures</code>, transcription function</td></tr>
   <tr><td>Visit someone's Galaxy</td><td>1. Load their profile<br>2. Load their stories, newest first, with each prompt question, a cover photo and reaction counts<br>3. Tap a story to play it</td><td><code>profiles</code>, <code>stories</code>, <code>prompts</code>, <code>pictures</code>, <code>reactions</code></td></tr>
-  <tr><td>Read a story's transcript</td><td>Show the transcript when it's ready. While pending, show "Transcript coming soon". If it failed, show "Transcript not available".</td><td><code>stories</code></td></tr>
+  <tr><td>Read a story's transcript</td><td>Show the transcript when it's ready, one phrase per line with the line being said highlighted (if it has segments). While pending, show "Transcript coming soon". If it failed, show "Transcript not available".</td><td><code>stories</code></td></tr>
   <tr><td>Leave a comment</td><td>1. Voice: record and upload the recording. Text: type the comment.<br>2. Save the comment<br>3. The database sends a notification to the story's author</td><td>comment-audio (voice only), <code>comments</code>, <code>notifications</code></td></tr>
   <tr><td>React to a story</td><td>Save or replace your reaction. Remove it to undo.</td><td><code>reactions</code></td></tr>
   <tr><td>Save a story</td><td>Tap the bookmark to save. Tap again to unsave.</td><td><code>saved_stories</code></td></tr>

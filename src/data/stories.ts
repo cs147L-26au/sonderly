@@ -9,6 +9,12 @@ import { supabase } from "../lib/supabase";
 
 export type TranscriptStatus = "pending" | "ready" | "failed";
 
+/**
+ * One spoken phrase in a transcript, with when it's said (seconds from the
+ * start of the recording). Saved by the transcribe-story function.
+ */
+export type TranscriptSegment = { start: number; end: number; text: string };
+
 /** A row in the `stories` table: a user's recorded answer to one prompt. */
 export type Story = {
   id: string;
@@ -17,6 +23,7 @@ export type Story = {
   audio_path: string;
   duration_seconds: number | null;
   transcript: string | null; // filled in by the transcription function
+  transcript_segments: TranscriptSegment[] | null; // same, with timings; null for older stories
   transcript_status: TranscriptStatus;
   /** Where its star sits in the author's sky. Set by the database, never changes. */
   sky_slot: number;
@@ -224,6 +231,8 @@ export type StoryDetail = {
   audioUrl: string | null;
   photos: StoryPhoto[];
   transcript: string | null;
+  /** The transcript as timed phrases, or null if it has none (older stories). */
+  transcriptSegments: TranscriptSegment[] | null;
   transcriptStatus: TranscriptStatus;
   heartCount: number;
   /** Whether the person viewing has hearted / saved it. */
@@ -238,7 +247,7 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
   const { data: row, error } = await supabase
     .from("stories")
     .select(
-      "id, author_id, audio_path, duration_seconds, transcript, transcript_status, created_at," +
+      "id, author_id, audio_path, duration_seconds, transcript, transcript_segments, transcript_status, created_at," +
         " prompt:prompts(theme, question), author:profiles!author_id(username)," +
         " pictures(id, storage_path, caption, position, width, height)",
     )
@@ -252,6 +261,7 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     audio_path: string;
     duration_seconds: number | null;
     transcript: string | null;
+    transcript_segments: unknown;
     transcript_status: TranscriptStatus;
     created_at: string;
     prompt: { theme: Theme; question: string };
@@ -305,9 +315,28 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
       return url ? [{ id: p.id, url, caption: p.caption, width: p.width, height: p.height }] : [];
     }),
     transcript: story.transcript,
+    transcriptSegments: parseSegments(story.transcript_segments),
     transcriptStatus: story.transcript_status,
     heartCount: hearts.data?.count ?? 0,
     heartedByMe: myHeart.data?.type === "heart",
     savedByMe: mySave.data !== null,
   };
+}
+
+/** Keeps only well-formed segments, in time order. Anything unexpected counts as "no segments". */
+function parseSegments(value: unknown): TranscriptSegment[] | null {
+  if (!Array.isArray(value)) return null;
+  const segments = value
+    .filter(
+      (v): v is TranscriptSegment =>
+        typeof v === "object" &&
+        v !== null &&
+        typeof v.start === "number" &&
+        typeof v.end === "number" &&
+        typeof v.text === "string" &&
+        v.text.trim().length > 0,
+    )
+    .map((v) => ({ start: v.start, end: v.end, text: v.text.trim() }))
+    .sort((a, b) => a.start - b.start);
+  return segments.length > 0 ? segments : null;
 }

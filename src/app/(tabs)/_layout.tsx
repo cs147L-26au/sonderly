@@ -23,8 +23,8 @@ const DEFAULT_BAR_HEIGHT = 49;
  *
  * Your Stories and Explore are folders, each with its own stack, so screens
  * opened from them (a Galaxy, a story) keep the tab bar:
- *   (home)/   index (Your Stories), story/[id]
- *   explore/  index, galaxy/[id], story/[id]
+ *   (home)/   index (Your Stories), story/[id], reply/[id]
+ *   explore/  index, galaxy/[id], story/[id], reply/[id]
  * Put any new screen inside the tab it's opened from, not at the top level,
  * or it will cover the tab bar.
  */

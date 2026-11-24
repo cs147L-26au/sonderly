@@ -10,10 +10,18 @@ type Props = {
   label: string;
   onPress: () => void;
   color?: string;
+  /**
+   * Icon size in points. Defaults to iconSize.lg. Lucide icons fill different
+   * amounts of their box (an X is much smaller than arrows), so icons shown
+   * side by side may need different sizes to look the same.
+   */
+  size?: number;
+  /** Line thickness in points, whatever the size. Leave out for Lucide's default (scales with size). */
+  strokeWidth?: number;
 };
 
 /** A tappable icon with a 44pt touch target and a screen reader label. */
-export function IconButton({ icon: Icon, label, onPress, color = colors.white }: Props) {
+export function IconButton({ icon: Icon, label, onPress, color = colors.white, size = iconSize.lg, strokeWidth }: Props) {
   return (
     <Pressable
       onPress={onPress}
@@ -27,7 +35,11 @@ export function IconButton({ icon: Icon, label, onPress, color = colors.white }:
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      <Icon size={iconSize.lg} color={color} />
+      {strokeWidth === undefined ? (
+        <Icon size={size} color={color} />
+      ) : (
+        <Icon size={size} color={color} strokeWidth={strokeWidth} absoluteStrokeWidth />
+      )}
     </Pressable>
   );
 }

@@ -29,10 +29,13 @@ export {
   RefreshCw as RefreshIcon,
   Square as StopRecordingIcon,
   NotebookPen as NotesIcon,
+  PenLine as WriteIcon,
+  Send as SendIcon,
   Trash as TrashIcon,
   Compass as ExploreIcon,
   FileText as TranscriptIcon,
   X as CloseIcon,
+  Lock as LockIcon,
   Maximize2 as ExpandIcon,
   Minimize2 as CollapseIcon,
 } from "lucide-react-native";

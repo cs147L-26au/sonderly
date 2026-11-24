@@ -7,31 +7,32 @@
  * Save row, progress bar with elapsed and remaining time, and a pink Play
  * with skip back / forward 10 seconds.
  *
- * Transcript opens a rounded box over the star with the story's transcript.
- * The expand button in its top right grows it to cover everything below the
- * header, play controls included.
+ * Transcript swaps the star (and its photos) for the story's transcript, right
+ * on the page; tap it again to bring the star back. Stories transcribed with
+ * timings show it like song lyrics: one phrase per line, the line being said
+ * highlighted and kept in view, tap a line to play from there.
  *
  * Photos orbit the star when the story has any; tapping one shows it large.
  *
- * Not wired up yet: saving to the database, hearts. The Comment
- * button does nothing yet, and Save only toggles on screen. The earlier story
+ * Comment opens the reply page (src/screens/ReplyScreen.tsx).
+ *
+ * Not wired up yet: saving to the database, hearts. Save only toggles on
+ * screen. The earlier story
  * page, src/screens/StoryScreen.tsx, has these and is kept for reference
  * while they are ported.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, LayoutAnimation, Pressable, ScrollView, Text, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter, useSegments } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, LayoutAnimation, Pressable, Text, View } from "react-native";
 
+import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from "../components/ControlButtons";
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import { ScreenHeader } from "../components/ScreenHeader";
 import {
   BackIcon,
-  CloseIcon,
-  CollapseIcon,
   CommentIcon,
-  ExpandIcon,
   PauseIcon,
   PlayIcon,
   SaveIcon,
@@ -42,6 +43,7 @@ import {
   type LucideIcon,
 } from "../components/icons";
 import { SkyBackground } from "../components/SkyBackground";
+import { TranscriptText } from "../components/Transcript";
 import { colors } from "../constants/colors";
 import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
@@ -53,15 +55,11 @@ const SKIP_SECONDS = 10;
 const CARD = colors.card;
 const TRACK = "rgba(255, 255, 255, 0.25)";
 
-const PLAY_SIZE = 64;
-const ACTION_SIZE = 52;
 const THUMB_SIZE = 14;
 /** Space above and below the elapsed / remaining times under the progress bar. */
 const TIME_GAP = spacing.xxs;
 const PAGE_PADDING_TOP = spacing.md;
 const PAGE_PADDING_BOTTOM = spacing.md;
-const SCROLLBAR_WIDTH = 4;
-const SCROLLBAR_MIN_THUMB = 32;
 
 function formatTime(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -114,13 +112,13 @@ export default function HearStoryScreen() {
 }
 
 function Player({ story }: { story: StoryDetail }) {
-  const player = useAudioPlayer(story.audioUrl ? { uri: story.audioUrl } : null);
+  const router = useRouter();
+  const inExplore = useSegments().includes("explore" as never);
+  // Frequent updates, so the transcript highlights each line as it starts.
+  const player = useAudioPlayer(story.audioUrl ? { uri: story.audioUrl } : null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const [saved, setSaved] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [transcriptExpanded, setTranscriptExpanded] = useState(false);
-  // Where the star sits inside the top area, so the transcript box can cover it.
-  const [starArea, setStarArea] = useState<{ y: number; height: number } | null>(null);
   const [trackWidth, setTrackWidth] = useState(0);
 
   // Play even when the iPhone's silent switch is on.
@@ -150,11 +148,6 @@ function Player({ story }: { story: StoryDetail }) {
   const openTranscript = (open: boolean) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setShowTranscript(open);
-    if (!open) setTranscriptExpanded(false);
-  };
-  const toggleExpanded = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setTranscriptExpanded((v) => !v);
   };
 
   return (
@@ -166,7 +159,7 @@ function Player({ story }: { story: StoryDetail }) {
         paddingBottom: PAGE_PADDING_BOTTOM,
       }}
     >
-      {/* Prompt card and star */}
+      {/* Prompt card, then the star (or the transcript in its place) */}
       <View style={{ flex: 1 }}>
         <View
           style={{
@@ -179,16 +172,29 @@ function Player({ story }: { story: StoryDetail }) {
           <Text style={typography.body}>{story.question}</Text>
         </View>
 
-        <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-          onLayout={(e) => setStarArea({ y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height })}
-        >
+        {showTranscript ? (
+          <View style={{ flex: 1, marginTop: spacing.xs }}>
+            <TranscriptText
+              transcript={story.transcript}
+              status={story.transcriptStatus}
+              segments={story.transcriptSegments}
+              currentTime={elapsed}
+              onSeek={(seconds) => {
+                // Like lyrics: tapping a line plays from there.
+                seek(seconds);
+                if (!status.playing && status.isLoaded) player.play();
+              }}
+            />
+          </View>
+        ) : (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           {story.photos.length > 0 ? (
             <OrbitingPhotos photos={story.photos} playing={status.playing} />
           ) : (
             <StarIcon size={160} glow accessibilityElementsHidden importantForAccessibility="no" />
           )}
         </View>
+        )}
       </View>
 
       {/* Comment and save at the edges, transcript in the middle */}
@@ -202,26 +208,19 @@ function Player({ story }: { story: StoryDetail }) {
           marginBottom: TIME_GAP + timeText.lineHeight + TIME_GAP,
         }}
       >
-        <RoundButton icon={CommentIcon} label="Comment" onPress={() => {}} />
-        <Pressable
+        <RoundButton
+          icon={CommentIcon}
+          label="Reply to this story"
+          onPress={() =>
+            router.push({ pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]", params: { id: story.id } })
+          }
+        />
+        <PillButton
+          icon={TranscriptIcon}
+          label="Transcript"
+          selected={showTranscript}
           onPress={() => openTranscript(!showTranscript)}
-          accessibilityRole="button"
-          accessibilityLabel={showTranscript ? "Hide transcript" : "Transcript"}
-          accessibilityState={{ expanded: showTranscript }}
-          style={({ pressed }) => ({
-            height: ACTION_SIZE,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: spacing.xs,
-            paddingHorizontal: spacing.lg,
-            borderRadius: radius.full,
-            backgroundColor: CARD,
-            opacity: pressed ? 0.7 : 1,
-          })}
-        >
-          <TranscriptIcon size={iconSize.md} color={colors.white} />
-          <Text style={[typography.button, { color: colors.white }]}>Transcript</Text>
-        </Pressable>
+        />
         <RoundButton
           icon={SaveIcon}
           label={saved ? "Remove from saved stories" : "Save story"}
@@ -281,7 +280,7 @@ function Player({ story }: { story: StoryDetail }) {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: spacing.xl,
+          gap: CONTROL_GAP,
           marginTop: TIME_GAP,
         }}
       >
@@ -291,28 +290,17 @@ function Player({ story }: { story: StoryDetail }) {
           onPress={() => seek(elapsed - SKIP_SECONDS)}
         />
 
-        <Pressable
+        <MainButton
+          label={status.playing ? "Pause story" : "Play story"}
           onPress={togglePlay}
           disabled={!status.isLoaded}
-          accessibilityRole="button"
-          accessibilityLabel={status.playing ? "Pause story" : "Play story"}
-          accessibilityState={{ disabled: !status.isLoaded }}
-          style={({ pressed }) => ({
-            width: PLAY_SIZE,
-            height: PLAY_SIZE,
-            borderRadius: radius.full,
-            backgroundColor: colors.blush,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: !status.isLoaded ? 0.5 : pressed ? 0.8 : 1,
-          })}
         >
           {status.playing ? (
-            <PauseIcon size={28} color={colors.white} fill={colors.white} />
+            <PauseIcon size={controlSize.mainIcon} color={colors.white} fill={colors.white} />
           ) : (
-            <PlayIcon size={28} color={colors.white} fill={colors.white} style={{ marginLeft: 3 }} />
+            <PlayIcon size={controlSize.mainIcon} color={colors.white} fill={colors.white} style={{ marginLeft: 3 }} />
           )}
-        </Pressable>
+        </MainButton>
 
         <SkipButton
           icon={SkipForwardIcon}
@@ -321,149 +309,6 @@ function Player({ story }: { story: StoryDetail }) {
         />
       </View>
 
-      {/*
-        Last, so it draws on top. Normally it covers the star; expanded, it
-        covers the whole page below the header, play controls included.
-        Absolute positions ignore the page padding, so it's added back here.
-      */}
-      {showTranscript && (starArea || transcriptExpanded) && (
-        <TranscriptBox
-          story={story}
-          expanded={transcriptExpanded}
-          onToggleExpanded={toggleExpanded}
-          onClose={() => openTranscript(false)}
-          style={
-            transcriptExpanded
-              ? { top: spacing.md, bottom: PAGE_PADDING_BOTTOM }
-              : {
-                  top: PAGE_PADDING_TOP + starArea!.y + spacing.md,
-                  height: starArea!.height - spacing.md * 2,
-                }
-          }
-        />
-      )}
-    </View>
-  );
-}
-
-type TranscriptBoxProps = {
-  story: StoryDetail;
-  expanded: boolean;
-  onToggleExpanded: () => void;
-  onClose: () => void;
-  style: { top: number; bottom?: number; height?: number };
-};
-
-/**
- * The transcript in a rounded box over the star. Expanded, it covers the whole
- * page below the header. The audio keeps playing either way.
- */
-function TranscriptBox({ story, expanded, onToggleExpanded, onClose, style }: TranscriptBoxProps) {
-  const text =
-    story.transcriptStatus === "ready" && story.transcript
-      ? story.transcript
-      : story.transcriptStatus === "failed"
-        ? "A transcript isn't available for this story."
-        : "Transcript coming soon.";
-
-  return (
-    <View
-      style={{
-        position: "absolute",
-        left: spacing.lg,
-        right: spacing.lg,
-        ...style,
-        backgroundColor: colors.plum,
-        borderColor: colors.dusk,
-        borderWidth: 1,
-        borderRadius: radius.md * 2,
-        paddingHorizontal: spacing.xs,
-        paddingTop: spacing.xxs,
-        overflow: "hidden",
-      }}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <IconButton icon={CloseIcon} label="Close transcript" onPress={onClose} />
-        <Text style={[typography.button, { color: colors.white, flex: 1, textAlign: "center" }]} accessibilityRole="header">
-          Transcript
-        </Text>
-        <IconButton
-          icon={expanded ? CollapseIcon : ExpandIcon}
-          label={expanded ? "Make transcript smaller" : "Make transcript bigger"}
-          onPress={onToggleExpanded}
-        />
-      </View>
-      <ScrollingText text={text} />
-    </View>
-  );
-}
-
-/**
- * Scrollable transcript text with a scroll bar that's always visible on the
- * right, so it's obvious there's more to read. The system scroll bar only
- * appears while scrolling on iOS, so this draws its own. It only shows when
- * the text is longer than the box.
- */
-function ScrollingText({ text }: { text: string }) {
-  const [viewHeight, setViewHeight] = useState(0);
-  const [contentHeight, setContentHeight] = useState(0);
-  const scrollY = useRef(new Animated.Value(0)).current;
-
-  const scrollable = viewHeight > 0 && contentHeight > viewHeight;
-  // The track stops short of the bottom so the box's rounded corner doesn't clip it.
-  const trackHeight = Math.max(0, viewHeight - spacing.md);
-  const thumbHeight = scrollable
-    ? Math.min(trackHeight, Math.max(SCROLLBAR_MIN_THUMB, (trackHeight * viewHeight) / contentHeight))
-    : 0;
-  const maxScroll = Math.max(1, contentHeight - viewHeight);
-  const thumbTravel = Math.max(0, trackHeight - thumbHeight);
-
-  return (
-    <View style={{ flex: 1 }}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        onLayout={(e) => setViewHeight(e.nativeEvent.layout.height)}
-        onContentSizeChange={(_, h) => setContentHeight(h)}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
-        scrollEventThrottle={16}
-        contentContainerStyle={{ paddingLeft: spacing.sm, paddingRight: spacing.md, paddingBottom: spacing.md }}
-      >
-        <Text style={[typography.body, { fontSize: 18, lineHeight: 28 }]}>{text}</Text>
-      </ScrollView>
-
-      {scrollable && (
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{
-            position: "absolute",
-            top: 0,
-            bottom: spacing.md,
-            right: spacing.xxs,
-            width: SCROLLBAR_WIDTH,
-            borderRadius: SCROLLBAR_WIDTH / 2,
-            backgroundColor: TRACK,
-          }}
-        >
-          <Animated.View
-            style={{
-              height: thumbHeight,
-              borderRadius: SCROLLBAR_WIDTH / 2,
-              backgroundColor: colors.white,
-              transform: [
-                {
-                  translateY: scrollY.interpolate({
-                    inputRange: [0, maxScroll],
-                    outputRange: [0, thumbTravel],
-                    extrapolate: "clamp",
-                  }),
-                },
-              ],
-            }}
-          />
-        </View>
-      )}
     </View>
   );
 }
@@ -476,38 +321,6 @@ const timeText = {
   opacity: 0.8,
   fontVariant: ["tabular-nums" as const],
 };
-
-type RoundButtonProps = {
-  icon: LucideIcon;
-  label: string;
-  onPress: () => void;
-  selected?: boolean;
-  color?: string;
-  fill?: string;
-};
-
-/** Icon-only circle for save / comment. */
-function RoundButton({ icon: Icon, label, onPress, selected, color = colors.white, fill = "none" }: RoundButtonProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={selected === undefined ? undefined : { selected }}
-      style={({ pressed }) => ({
-        width: ACTION_SIZE,
-        height: ACTION_SIZE,
-        borderRadius: radius.full,
-        backgroundColor: CARD,
-        alignItems: "center",
-        justifyContent: "center",
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      <Icon size={iconSize.md} color={color} fill={fill} />
-    </Pressable>
-  );
-}
 
 /** Circular-arrow skip button with the seconds printed in the middle. */
 function SkipButton({ icon: Icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {

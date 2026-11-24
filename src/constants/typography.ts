@@ -37,6 +37,33 @@ export const typography = {
     color: colors.white,
   },
 
+  // Title for a box or pop-up (e.g. "Notes", "Transcript"): Montserrat SemiBold 20
+  title: {
+    fontFamily: fonts.semiBold,
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: tracking(20),
+    color: colors.white,
+  },
+
+  // Smaller body text, for text boxes and longer reading: Montserrat Regular 16
+  bodySmall: {
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    lineHeight: 24,
+    letterSpacing: tracking(16),
+    color: colors.white,
+  },
+
+  // Hints and labels under or above other text: Montserrat Regular 14
+  caption: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    lineHeight: 20,
+    letterSpacing: tracking(14),
+    color: "rgba(255, 255, 255, 0.75)",
+  },
+
   // Button text. No color: set it to contrast with the button's background.
   button: {
     fontFamily: fonts.semiBold,

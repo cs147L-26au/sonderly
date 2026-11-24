@@ -1,5 +1,6 @@
 // Transcribes one story: downloads its recording, sends it to Groq Whisper,
-// and saves the text on the story.
+// and saves the text on the story, plus its timed segments (when each phrase
+// starts and ends) so the app can highlight the line being said.
 //
 // Who can call it:
 // - the database (the trigger in supabase/migrations), using the project's
@@ -11,12 +12,16 @@
 // secret-key call gets through. withSupabase still checks every caller.
 //
 // If transcription fails, the story is marked "failed" so the app can say a
-// transcript isn't available instead of "coming soon" forever.
+// transcript isn't available instead of "coming soon" forever. The exception
+// is re-transcribing a story that already has a transcript (to add segments,
+// see public.backfill_transcript_segments()): a failure then leaves it as is.
 import { withSupabase } from "npm:@supabase/server@1";
 
 export default {
   fetch: withSupabase({ auth: ["user", "secret"] }, async (req, ctx) => {
     let storyId: string | null = null;
+    /** Already had a transcript (we're only adding segments), so a failure shouldn't mark it "failed". */
+    let hadTranscript = false;
 
     try {
       const { story_id } = await req.json();
@@ -28,7 +33,7 @@ export default {
       // 1. Find the story in the database
       const { data: story, error: storyError } = await ctx.supabaseAdmin
         .from("stories")
-        .select("id, audio_path, author_id, transcript_status")
+        .select("id, audio_path, author_id, transcript_status, transcript_segments")
         .eq("id", story_id)
         .maybeSingle();
 
@@ -47,10 +52,11 @@ export default {
         );
       }
 
-      // Already done: don't pay to transcribe it again.
-      if (story.transcript_status === "ready") {
+      // Already done, segments and all: don't pay to transcribe it again.
+      if (story.transcript_status === "ready" && story.transcript_segments) {
         return Response.json({ success: true, story_id, skipped: true });
       }
+      hadTranscript = story.transcript_status === "ready";
 
       // From here on, a failure marks the story "failed".
       storyId = story.id;
@@ -77,7 +83,8 @@ export default {
 
       formData.append("file", audioBlob, fileName);
       formData.append("model", "whisper-large-v3-turbo");
-      formData.append("response_format", "json");
+      // verbose_json adds `segments`: each phrase with its start and end time.
+      formData.append("response_format", "verbose_json");
 
       const groqResponse = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
@@ -95,10 +102,25 @@ export default {
         throw new Error("Groq returned no transcript");
       }
 
+      // Keep only what the app needs from each segment, rounded to 1/100 s.
+      const segments = Array.isArray(result.segments)
+        ? result.segments
+            .map((seg: { start: number; end: number; text: string }) => ({
+              start: Math.round(seg.start * 100) / 100,
+              end: Math.round(seg.end * 100) / 100,
+              text: String(seg.text ?? "").trim(),
+            }))
+            .filter((seg: { text: string }) => seg.text.length > 0)
+        : null;
+
       // 5. Save the transcript in Supabase
       const { error: updateError } = await ctx.supabaseAdmin
         .from("stories")
-        .update({ transcript: result.text, transcript_status: "ready" })
+        .update({
+          transcript: String(result.text).trim(),
+          transcript_segments: segments && segments.length > 0 ? segments : null,
+          transcript_status: "ready",
+        })
         .eq("id", story_id);
 
       if (updateError) {
@@ -109,7 +131,7 @@ export default {
     } catch (error) {
       console.error(error);
 
-      if (storyId) {
+      if (storyId && !hadTranscript) {
         const { error: markError } = await ctx.supabaseAdmin
           .from("stories")
           .update({ transcript_status: "failed" })
