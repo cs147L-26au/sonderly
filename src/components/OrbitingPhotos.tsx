@@ -25,6 +25,11 @@ type Props = {
   photos: StoryPhoto[];
   /** The star breathes gently while the story is playing. */
   playing: boolean;
+  /**
+   * Scales the star in the middle (1 = normal, 0 = hidden). Used while
+   * recording, where the star grows with the recording. Defaults to 1.
+   */
+  starScale?: Animated.Value | Animated.AnimatedInterpolation<number>;
 };
 
 /** One full trip around the star. Slow on purpose: it should feel like drifting. */
@@ -36,7 +41,7 @@ const PHOTO_SIZE = 56;
  * Tapping a photo shows it large, with its caption; swipe to see the others.
  * Fills its parent.
  */
-export function OrbitingPhotos({ photos, playing }: Props) {
+export function OrbitingPhotos({ photos, playing, starScale }: Props) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   /** Which photo is open in the viewer, or null when it's closed. */
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -73,7 +78,8 @@ export function OrbitingPhotos({ photos, playing }: Props) {
   const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
   // Photos spin the other way at the same speed, so they stay upright.
   const counterRotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "-360deg"] });
-  const scale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
+  const breathScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
+  const scale = starScale ? Animated.multiply(breathScale, starScale) : breathScale;
 
   return (
     <View style={styles.fill} onLayout={(e) => setBox(e.nativeEvent.layout)}>

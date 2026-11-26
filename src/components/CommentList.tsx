@@ -6,7 +6,8 @@
  * Each row reads "@name left you a comment!" next to an avatar. Unread rows
  * are brighter, with a red dot on the top-right corner; read rows are dimmer.
  * Tapping a row marks it read and opens it: the text of a written comment, or
- * a player for a voice comment. One voice comment plays at a time.
+ * a player for a voice comment. One voice comment plays at a time. Once it's
+ * started, drag along its progress line to scrub.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect } from "expo-router";
@@ -14,6 +15,7 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { FlatList, LayoutAnimation, Pressable, RefreshControl, Text, View } from "react-native";
 
 import { PauseIcon, PlayIcon, UserIcon } from "./icons";
+import { ScrubBar } from "./ScrubBar";
 import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
@@ -26,7 +28,6 @@ const READ_BACKGROUND = "rgba(117, 80, 111, 0.35)";
 const AVATAR_SIZE = 40;
 const DOT_SIZE = 12;
 const PLAY_SIZE = 40;
-const TRACK = "rgba(255, 255, 255, 0.25)";
 
 function formatTime(seconds: number) {
   const m = Math.floor(seconds / 60);
@@ -113,6 +114,8 @@ export function CommentList({ comments, onReadChange, header, showStory, emptyTe
           // Until this comment's file loads, show the length saved with it.
           duration={playingId === item.id && status.duration > 0 ? status.duration : (item.durationSeconds ?? 0)}
           onTogglePlay={() => togglePlay(item)}
+          // Only the loaded comment can be scrubbed; others start with Play.
+          onSeek={playingId === item.id ? (seconds) => player.seekTo(seconds) : undefined}
         />
       )}
     />
@@ -130,13 +133,28 @@ type CommentRowProps = {
   elapsed: number;
   duration: number;
   onTogglePlay: () => void;
+  /** Jump within the recording. Missing until it's been played. */
+  onSeek?: (seconds: number) => void;
 };
 
 /** One comment: collapsed, "@name left you a comment!"; open, the comment itself. */
-function CommentRow({ comment, isMine, showStory, open, onPress, playing, elapsed, duration, onTogglePlay }: CommentRowProps) {
+function CommentRow({
+  comment,
+  isMine,
+  showStory,
+  open,
+  onPress,
+  playing,
+  elapsed,
+  duration,
+  onTogglePlay,
+  onSeek,
+}: CommentRowProps) {
   const { unread } = comment;
   const headline = isMine ? "You left a comment" : `${comment.authorUsername} left you a comment!`;
-  const progress = duration > 0 ? Math.min(1, elapsed / duration) : 0;
+  /** Where you're dragging the progress line to, if you are. */
+  const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
+  const shown = scrubSeconds ?? elapsed;
   const story = showStory && comment.storyQuestion ? comment.storyQuestion : null;
 
   return (
@@ -221,13 +239,21 @@ function CommentRow({ comment, isMine, showStory, open, onPress, playing, elapse
                 )}
               </Pressable>
               <View style={{ flex: 1, gap: spacing.xxs }}>
-                <View style={{ height: 4, borderRadius: 2, backgroundColor: TRACK }}>
-                  <View
-                    style={{ width: `${progress * 100}%`, height: 4, borderRadius: 2, backgroundColor: colors.white }}
-                  />
-                </View>
-                <Text style={[typography.caption, { fontVariant: ["tabular-nums"] }]}>
-                  {formatTime(elapsed)} / {formatTime(duration)}
+                <ScrubBar
+                  current={elapsed}
+                  duration={duration}
+                  onSeek={(seconds) => onSeek?.(seconds)}
+                  onScrubChange={setScrubSeconds}
+                  disabled={!onSeek}
+                  accessibilityLabel="Voice comment"
+                  step={5}
+                />
+                <Text
+                  style={[typography.caption, { fontVariant: ["tabular-nums"] }]}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  {formatTime(shown)} / {formatTime(duration)}
                 </Text>
               </View>
             </View>

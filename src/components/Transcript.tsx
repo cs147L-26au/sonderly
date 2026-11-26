@@ -11,7 +11,7 @@ import {
 } from "react-native";
 
 import { IconButton } from "./IconButton";
-import { CloseIcon, CollapseIcon, ExpandIcon } from "./icons";
+import { CloseIcon, CollapseIcon, ExpandIcon, type LucideIcon } from "./icons";
 import { colors } from "../constants/colors";
 import { radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
@@ -197,6 +197,10 @@ export const PANEL_CONTENT_PADDING = {
 type PanelBoxProps = {
   title: string;
   onClose: () => void;
+  /** Replaces the X on the left, e.g. a check mark to confirm. */
+  closeIcon?: LucideIcon;
+  /** For screen readers; defaults to "Close <title>". */
+  closeLabel?: string;
   expanded?: boolean;
   onToggleExpanded?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -207,7 +211,7 @@ type PanelBoxProps = {
  * A rounded box with close on the left, title in the middle, and an optional
  * expand button on the right. Used for Notes on the reply page.
  */
-export function PanelBox({ title, onClose, expanded, onToggleExpanded, style, children }: PanelBoxProps) {
+export function PanelBox({ title, onClose, closeIcon = CloseIcon, closeLabel, expanded, onToggleExpanded, style, children }: PanelBoxProps) {
   const name = title.toLowerCase();
   return (
     <View
@@ -226,8 +230,8 @@ export function PanelBox({ title, onClose, expanded, onToggleExpanded, style, ch
     >
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <IconButton
-          icon={CloseIcon}
-          label={`Close ${name}`}
+          icon={closeIcon}
+          label={closeLabel ?? `Close ${name}`}
           onPress={onClose}
           size={CLOSE_ICON_SIZE}
           strokeWidth={HEADER_STROKE}

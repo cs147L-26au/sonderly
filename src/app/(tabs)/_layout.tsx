@@ -22,10 +22,11 @@ const DEFAULT_BAR_HEIGHT = 49;
  *
  * Shown only when logged in (see src/app/_layout.tsx).
  *
- * Your Stories and Explore are folders, each with its own stack, so screens
- * opened from them (a Galaxy, a story) keep the tab bar:
+ * Each tab is a folder with its own stack, so screens opened from it (a
+ * Galaxy, a story) keep the tab bar:
  *   (home)/   index (Your Stories), activity (Notifications), story/[id],
  *             reply/[id], comments/[id]
+ *   share/    index (pick a topic and prompt), record (record your story)
  *   explore/  index, galaxy/[id], story/[id], reply/[id]
  * Put any new screen inside the tab it's opened from, not at the top level,
  * or it will cover the tab bar.
