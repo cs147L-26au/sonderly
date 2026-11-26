@@ -1,16 +1,16 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useNavigation, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { RefreshIcon } from "../../components/icons";
-import { PrimaryButton } from "../../components/PrimaryButton";
-import { SkyBackground } from "../../components/SkyBackground";
-import { colors } from "../../constants/colors";
-import { iconSize, minTouchTarget, radius, spacing } from "../../constants/spacing";
-import { THEMES, type Theme } from "../../constants/themes";
-import { typography } from "../../constants/typography";
-import { getRandomPrompt, type Prompt } from "../../data/prompts";
+import { RefreshIcon } from "../../../components/icons";
+import { PrimaryButton } from "../../../components/PrimaryButton";
+import { SkyBackground } from "../../../components/SkyBackground";
+import { colors } from "../../../constants/colors";
+import { iconSize, minTouchTarget, radius, spacing } from "../../../constants/spacing";
+import { THEMES, type Theme } from "../../../constants/themes";
+import { typography } from "../../../constants/typography";
+import { getRandomPrompt, type Prompt } from "../../../data/prompts";
 
 const COLUMNS = 3;
 const REFRESH_SIZE = 36;
@@ -29,18 +29,22 @@ export default function ShareScreen() {
   // Ignore answers from earlier taps if the user taps again quickly.
   const request = useRef(0);
 
+  const router = useRouter();
+  const navigation = useNavigation();
+
   // Leaving the tab starts the page over, so coming back shows a fresh page.
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        request.current++; // drop any prompt still loading
-        setTheme(null);
-        setPrompt(undefined);
-        setError(null);
-      },
-      [],
-    ),
-  );
+  // Only the tab: going on to the record page and coming Back keeps your
+  // topic and prompt.
+  useEffect(() => {
+    const tab = navigation.getParent();
+    if (!tab) return;
+    return tab.addListener("blur", () => {
+      request.current++; // drop any prompt still loading
+      setTheme(null);
+      setPrompt(undefined);
+      setError(null);
+    });
+  }, [navigation]);
 
   const loadPrompt = (t: Theme, excludeId?: string) => {
     const id = ++request.current;
@@ -141,10 +145,20 @@ export default function ShareScreen() {
           </Pressable>
         </View>
 
-        {/* Only once there's a prompt to answer. TODO: go to the recording page once it's built. */}
+        {/* Only once there's a prompt to answer. */}
         {prompt && !error && (
           <View style={{ marginTop: spacing.lg }}>
-            <PrimaryButton label="Continue" color={colors.blush} textColor={colors.white} onPress={() => {}} />
+            <PrimaryButton
+              label="Continue"
+              color={colors.blush}
+              textColor={colors.white}
+              onPress={() =>
+                router.push({
+                  pathname: "/share/record",
+                  params: { promptId: prompt.id, theme: prompt.theme, question: prompt.question },
+                })
+              }
+            />
           </View>
         )}
       </ScrollView>

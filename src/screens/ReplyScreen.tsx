@@ -29,25 +29,14 @@
  * - Notes are for jotting down what to say. They stay on the phone: they're
  *   never sent or saved, and they're gone when you leave.
  */
-import {
-  RecordingPresets,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioPlayer,
-  useAudioPlayerStatus,
-  useAudioRecorder,
-  useAudioRecorderState,
-} from "expo-audio";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Animated,
   Keyboard,
   KeyboardAvoidingView,
   LayoutAnimation,
-  Linking,
   Platform,
   Pressable,
   Text,
@@ -55,36 +44,31 @@ import {
   View,
 } from "react-native";
 
-import {
-  controlSize,
-  MainButton,
-  PillButton,
-  RoundButton,
-  RoundButtonSpacer,
-} from "../components/ControlButtons";
+import { controlSize, PillButton } from "../components/ControlButtons";
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import {
   BackIcon,
-  CheckIcon,
-  LockIcon,
   MicIcon,
   NotesIcon,
-  PauseIcon,
-  PlayIcon,
   StarIcon,
-  StopRecordingIcon,
   TranscriptIcon,
-  TrashIcon,
   WriteIcon,
   type LucideIcon,
 } from "../components/icons";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { SkyBackground } from "../components/SkyBackground";
-import { PANEL_CONTENT_PADDING, PanelBox, TranscriptText } from "../components/Transcript";
+import { TranscriptText } from "../components/Transcript";
+import {
+  NotesBox,
+  PreviewControls,
+  RecorderControls,
+  SendButton,
+  useVoiceRecorder,
+} from "../components/VoiceRecorder";
 import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
-import { fonts, typography } from "../constants/typography";
+import { typography } from "../constants/typography";
 import { MAX_COMMENT_LENGTH, postComment, type CommentKind } from "../data/comments";
 import { getStoryDetail, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
@@ -93,24 +77,9 @@ import { useUserId } from "../lib/auth";
 const MAX_RECORDING_SECONDS = 3 * 60;
 /** The star on its own (no photos), same as on the story page. */
 const STAR_SIZE = 160;
-/**
- * Space between the record button and the buttons beside it. Tighter than the
- * story page's, so Send sits close to Record.
- */
-const REPLY_CONTROL_GAP = spacing.md;
-/** The timer / progress line above the record button. */
-const STATUS_HEIGHT = 40;
-const TRACK = "rgba(255, 255, 255, 0.25)";
 /** Placeholder text on the white text boxes. */
 const PLACEHOLDER = "rgba(45, 22, 40, 0.45)";
 
-function formatTime(seconds: number) {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
-type Recording = { uri: string; durationSeconds: number };
 /** What's showing in place of the star, if anything. */
 type Panel = "transcript" | "notes";
 
@@ -157,7 +126,6 @@ export default function ReplyScreen() {
 function Composer({ story, userId, onDone }: { story: StoryDetail; userId: string; onDone: () => void }) {
   const [mode, setMode] = useState<CommentKind>("voice");
   const [text, setText] = useState("");
-  const [recording, setRecording] = useState<Recording | null>(null);
   const [notes, setNotes] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [panelExpanded, setPanelExpanded] = useState(false);
@@ -179,66 +147,11 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
     };
   }, []);
 
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder, 200);
-  const isRecording = recorderState.isRecording;
-  const recordedSeconds = recorderState.durationMillis / 1000;
-
-  const startRecording = async () => {
-    try {
-      const permission = await requestRecordingPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert(
-          "Microphone needed",
-          "To leave a voice reply, allow microphone access in Settings. You can also write your reply instead.",
-          [
-            { text: "Not now", style: "cancel" },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ],
-        );
-        return;
-      }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-    } catch (e) {
-      Alert.alert("Couldn't start recording", e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  /** Stops recording, keeps the recording, and returns it (null if nothing was saved). */
-  const stopRecording = useCallback(async (): Promise<Recording | null> => {
-    const seconds = recorder.getStatus().durationMillis / 1000;
-    try {
-      await recorder.stop();
-    } catch {
-      // Already stopped.
-    }
-    // Back to playback mode, so listening back comes out of the speaker.
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
-    const finished = recorder.uri ? { uri: recorder.uri, durationSeconds: seconds } : null;
-    if (finished) setRecording(finished);
-    return finished;
-  }, [recorder]);
-
-  // Stop at the time limit.
-  useEffect(() => {
-    if (isRecording && recordedSeconds >= MAX_RECORDING_SECONDS) stopRecording();
-  }, [isRecording, recordedSeconds, stopRecording]);
-
-  // Leaving the page (or covering it) stops a recording in progress.
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        try {
-          if (recorder.isRecording) stopRecording();
-        } catch {
-          // The recorder was already released.
-        }
-      },
-      [recorder, stopRecording],
-    ),
-  );
+  const { recording, clearRecording, isRecording, recordedSeconds, startRecording, stopRecording } = useVoiceRecorder({
+    maxSeconds: MAX_RECORDING_SECONDS,
+    permissionMessage:
+      "To leave a voice reply, allow microphone access in Settings. You can also write your reply instead.",
+  });
 
   const hasDraft = text.trim().length > 0 || recording !== null || isRecording;
   // Voice: you can send mid-recording; Send stops the recording first.
@@ -266,7 +179,7 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          setRecording(null);
+          clearRecording();
           setPreviewPlaying(false);
         },
       },
@@ -328,7 +241,9 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
   //     Record again on the left and Send (a check mark) on the right
   const showTop = !keyboardOpen && !panelExpanded;
   // Send: a check mark beside the record button (voice) or in the text box's corner (write).
-  const sendButton = <SendButton canSend={canSend} sending={sending} onPress={send} />;
+  const sendButton = (
+    <SendButton canSend={canSend} sending={sending} onPress={send} label="Send reply" sendingLabel="Sending reply" />
+  );
   const panelBox =
     panel === "transcript" ? (
       <View style={{ flex: 1 }}>
@@ -346,6 +261,8 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
         expanded={panelExpanded}
         onToggleExpanded={toggleExpanded}
         onClose={() => togglePanel("notes")}
+        placeholder={"A moment that stuck with me…\nSomething it reminded me of…\nA question I'd ask them…"}
+        accessibilityHint="Only you can see these. They aren't sent with your reply."
       />
     ) : null;
 
@@ -418,6 +335,7 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
                 <RecorderControls
                   isRecording={isRecording}
                   recordedSeconds={recordedSeconds}
+                  maxSeconds={MAX_RECORDING_SECONDS}
                   onStart={startRecording}
                   onStop={stopRecording}
                   // Send pops in once you start recording.
@@ -557,228 +475,3 @@ function StoryStar({ story, active }: { story: StoryDetail; active: boolean }) {
     </View>
   );
 }
-
-/**
- * Send, as a check mark. Dimmed until there's something to send, then yellow
- * so it's clear it's ready; a spinner while sending.
- */
-function SendButton({ canSend, sending, onPress }: { canSend: boolean; sending: boolean; onPress: () => void }) {
-  const ready = canSend || sending;
-  // Pops in when it first appears (e.g. when you start recording).
-  const pop = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.spring(pop, { toValue: 1, friction: 6, tension: 140, useNativeDriver: true }).start();
-  }, [pop]);
-
-  return (
-    <Animated.View style={{ opacity: pop, transform: [{ scale: pop }] }}>
-      <RoundButton
-        icon={CheckIcon}
-        label={sending ? "Sending reply" : "Send reply"}
-        onPress={onPress}
-        disabled={!ready}
-        loading={sending}
-        backgroundColor={ready ? colors.daffodil : colors.card}
-        color={ready ? colors.plum : colors.white}
-      />
-    </Animated.View>
-  );
-}
-
-/**
- * The bottom of a voice reply: a status line (the timer while recording, the
- * progress bar after; none before, to save space), then the main button
- * centered with round buttons either side (Record again, Send).
- */
-function ControlsLayout({
-  status,
-  left,
-  main,
-  right,
-}: {
-  /** Leave out for no status line (before recording), to save space. */
-  status?: ReactNode;
-  left?: ReactNode;
-  main: ReactNode;
-  right?: ReactNode;
-}) {
-  return (
-    <View>
-      {status ? <View style={{ height: STATUS_HEIGHT, justifyContent: "center" }}>{status}</View> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: REPLY_CONTROL_GAP }}>
-        {left ?? <RoundButtonSpacer />}
-        {main}
-        {right ?? <RoundButtonSpacer />}
-      </View>
-    </View>
-  );
-}
-
-type RecorderControlsProps = {
-  isRecording: boolean;
-  recordedSeconds: number;
-  onStart: () => void;
-  onStop: () => void;
-  /** Leave out to hide Send (before recording starts). */
-  sendButton?: ReactNode;
-  disabled: boolean;
-};
-
-/** Before and during recording: a timer line and the Record / Stop button. */
-function RecorderControls({ isRecording, recordedSeconds, onStart, onStop, sendButton, disabled }: RecorderControlsProps) {
-  return (
-    <ControlsLayout
-      right={sendButton}
-      status={
-        isRecording ? (
-          <View
-            style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs }}
-            accessibilityLiveRegion="polite"
-            accessibilityLabel={`Recording, ${formatTime(recordedSeconds)} of ${formatTime(MAX_RECORDING_SECONDS)}`}
-          >
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.red }} />
-            <Text style={[timeText, { opacity: 1 }]}>
-              {formatTime(recordedSeconds)} / {formatTime(MAX_RECORDING_SECONDS)}
-            </Text>
-          </View>
-        ) : null
-      }
-      main={
-        <MainButton label={isRecording ? "Stop recording" : "Start recording"} onPress={isRecording ? onStop : onStart} disabled={disabled}>
-          {isRecording ? (
-            <StopRecordingIcon size={controlSize.mainIcon - 4} color={colors.white} fill={colors.white} />
-          ) : (
-            <MicIcon size={controlSize.mainIcon} color={colors.white} />
-          )}
-        </MainButton>
-      }
-    />
-  );
-}
-
-type PreviewControlsProps = {
-  recording: Recording;
-  onDiscard: () => void;
-  onPlayingChange: (playing: boolean) => void;
-  sendButton: ReactNode;
-  disabled: boolean;
-};
-
-/** After recording: a progress line, Play / Pause in the main spot, and Record again on the left. */
-function PreviewControls({ recording, onDiscard, onPlayingChange, sendButton, disabled }: PreviewControlsProps) {
-  const player = useAudioPlayer({ uri: recording.uri });
-  const status = useAudioPlayerStatus(player);
-
-  useFocusEffect(useCallback(() => () => player.pause(), [player]));
-
-  useEffect(() => {
-    if (status.didJustFinish) {
-      player.pause();
-      player.seekTo(0);
-    }
-  }, [status.didJustFinish, player]);
-
-  useEffect(() => onPlayingChange(status.playing), [status.playing, onPlayingChange]);
-
-  const duration = status.duration > 0 ? status.duration : recording.durationSeconds;
-  const elapsed = Math.min(status.currentTime, duration);
-  const progress = duration > 0 ? elapsed / duration : 0;
-
-  return (
-    <ControlsLayout
-      status={
-        <View
-          style={{ gap: spacing.xxs }}
-          accessible
-          accessibilityLabel={`Your recording, ${formatTime(elapsed)} of ${formatTime(duration)}`}
-        >
-          <View style={{ height: 4, borderRadius: 2, backgroundColor: TRACK }}>
-            <View style={{ width: `${progress * 100}%`, height: 4, borderRadius: 2, backgroundColor: colors.white }} />
-          </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={timeText}>{formatTime(elapsed)}</Text>
-            <Text style={timeText}>-{formatTime(duration - elapsed)}</Text>
-          </View>
-        </View>
-      }
-      left={<RoundButton icon={TrashIcon} label="Delete recording and record again" onPress={onDiscard} disabled={disabled} />}
-      right={sendButton}
-      main={
-        <MainButton
-          label={status.playing ? "Pause your recording" : "Play your recording"}
-          onPress={() => (status.playing ? player.pause() : player.play())}
-          disabled={!status.isLoaded}
-        >
-          {status.playing ? (
-            <PauseIcon size={controlSize.mainIcon} color={colors.white} fill={colors.white} />
-          ) : (
-            <PlayIcon size={controlSize.mainIcon} color={colors.white} fill={colors.white} style={{ marginLeft: 3 }} />
-          )}
-        </MainButton>
-      }
-    />
-  );
-}
-
-type NotesBoxProps = {
-  notes: string;
-  onChange: (notes: string) => void;
-  expanded: boolean;
-  onToggleExpanded: () => void;
-  onClose: () => void;
-};
-
-/**
- * Notes for what to say, in the same panel as the transcript, so the recorder
- * stays usable underneath. Only on this phone; never sent.
- */
-function NotesBox({ notes, onChange, expanded, onToggleExpanded, onClose }: NotesBoxProps) {
-  return (
-    <PanelBox title="Notes" onClose={onClose} expanded={expanded} onToggleExpanded={onToggleExpanded} style={{ flex: 1 }}>
-      <TextInput
-        value={notes}
-        onChangeText={onChange}
-        multiline
-        scrollEnabled
-        placeholder={"A moment that stuck with me…\nSomething it reminded me of…\nA question I'd ask them…"}
-        placeholderTextColor="rgba(255, 255, 255, 0.4)"
-        selectionColor={colors.daffodil}
-        accessibilityLabel="Your notes"
-        accessibilityHint="Only you can see these. They aren't sent with your reply."
-        style={{
-          flex: 1,
-          ...typography.bodySmall,
-          fontSize: 18,
-          lineHeight: 28,
-          ...PANEL_CONTENT_PADDING,
-          paddingBottom: spacing.xs,
-          textAlignVertical: "top", // Android
-        }}
-      />
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.xs,
-          paddingLeft: spacing.md,
-          paddingBottom: spacing.md,
-        }}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <LockIcon size={14} color="rgba(255, 255, 255, 0.75)" />
-        <Text style={typography.caption}>Only you can see these. They aren't sent.</Text>
-      </View>
-    </PanelBox>
-  );
-}
-
-/** Same as the elapsed / remaining times on the story page. */
-const timeText = {
-  ...typography.caption,
-  fontFamily: fonts.medium,
-  lineHeight: 18,
-  color: colors.white,
-  opacity: 0.8,
-  fontVariant: ["tabular-nums" as const],
-};

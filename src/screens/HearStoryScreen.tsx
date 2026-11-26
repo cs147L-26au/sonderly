@@ -30,6 +30,7 @@ import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from ".
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { ScrubBar } from "../components/ScrubBar";
 import {
   BackIcon,
   CommentIcon,
@@ -53,9 +54,7 @@ import { useUserId } from "../lib/auth";
 const SKIP_SECONDS = 10;
 
 const CARD = colors.card;
-const TRACK = "rgba(255, 255, 255, 0.25)";
 
-const THUMB_SIZE = 14;
 /** Space above and below the elapsed / remaining times under the progress bar. */
 const TIME_GAP = spacing.xxs;
 const PAGE_PADDING_TOP = spacing.md;
@@ -119,7 +118,8 @@ function Player({ story }: { story: StoryDetail }) {
   const status = useAudioPlayerStatus(player);
   const [saved, setSaved] = useState(false);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [trackWidth, setTrackWidth] = useState(0);
+  /** Where you're dragging the progress bar to, if you are. */
+  const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
 
   // Play even when the iPhone's silent switch is on.
   useEffect(() => {
@@ -140,7 +140,8 @@ function Player({ story }: { story: StoryDetail }) {
   // Until the file loads, show the length saved with the story.
   const duration = status.duration > 0 ? status.duration : (story.durationSeconds ?? 0);
   const elapsed = Math.min(status.currentTime, duration);
-  const progress = duration > 0 ? elapsed / duration : 0;
+  // While scrubbing, the times show where your finger is.
+  const shownElapsed = scrubSeconds ?? elapsed;
 
   const seek = (seconds: number) => player.seekTo(Math.max(0, Math.min(duration, seconds)));
   const togglePlay = () => (status.playing ? player.pause() : player.play());
@@ -231,41 +232,23 @@ function Player({ story }: { story: StoryDetail }) {
         />
       </View>
 
-      {/* Progress bar: tap anywhere on it to jump there */}
-      <Pressable
-        onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
-        onPress={(e) => trackWidth > 0 && seek((e.nativeEvent.locationX / trackWidth) * duration)}
-        accessibilityRole="adjustable"
+      {/* Progress bar: tap to jump, or drag to scrub */}
+      <ScrubBar
+        current={elapsed}
+        duration={duration}
+        onSeek={seek}
+        onScrubChange={setScrubSeconds}
+        disabled={!story.audioUrl}
         accessibilityLabel="Story progress"
-        accessibilityValue={{ text: `${formatTime(elapsed)} of ${formatTime(duration)}` }}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={(e) =>
-          seek(elapsed + (e.nativeEvent.actionName === "increment" ? SKIP_SECONDS : -SKIP_SECONDS))
-        }
-        hitSlop={{ top: 12, bottom: 12 }}
-        style={{ height: THUMB_SIZE, justifyContent: "center" }}
-      >
-        <View style={{ height: 4, borderRadius: 2, backgroundColor: TRACK }}>
-          <View style={{ width: `${progress * 100}%`, height: 4, borderRadius: 2, backgroundColor: colors.white }} />
-        </View>
-        <View
-          style={{
-            position: "absolute",
-            left: progress * trackWidth - THUMB_SIZE / 2,
-            width: THUMB_SIZE,
-            height: THUMB_SIZE,
-            borderRadius: THUMB_SIZE / 2,
-            backgroundColor: colors.white,
-          }}
-        />
-      </Pressable>
+        step={SKIP_SECONDS}
+      />
       <View
         style={{ flexDirection: "row", justifyContent: "space-between", marginTop: TIME_GAP }}
         importantForAccessibility="no-hide-descendants"
         accessibilityElementsHidden
       >
-        <Text style={timeText}>{formatTime(elapsed)}</Text>
-        <Text style={timeText}>-{formatTime(duration - elapsed)}</Text>
+        <Text style={timeText}>{formatTime(shownElapsed)}</Text>
+        <Text style={timeText}>-{formatTime(duration - shownElapsed)}</Text>
       </View>
 
       {!story.audioUrl && (

@@ -1,0 +1,516 @@
+/**
+ * Record your story (Journey B), opened from Continue on the Share tab's
+ * prompt page (src/app/(tabs)/share/index.tsx).
+ *
+ * Laid out like the reply page (src/screens/ReplyScreen.tsx), with the same
+ * recording controls (src/components/VoiceRecorder.tsx): the prompt card at
+ * the top, your star in the middle, the Photos / Notes action row, a timer or
+ * progress line, then the pink Record button, with Record again on its left
+ * once there's a recording and Share (a check mark) on its right.
+ *
+ * - Voice only: a story is always a recording.
+ * - Tap to record (up to 5 minutes), tap again to stop. The main button then
+ *   plays your recording back; Record again is on its left. The check mark
+ *   pops in on the right once you start recording; tapping it while
+ *   recording stops and shares in one go.
+ * - Your star isn't there until you start recording. It appears small and
+ *   grows a little every 30 seconds, reaching the usual star size at 1:30
+ *   (see starSizeAt). Longer stories keep growing until 2:00.
+ * - Photos opens a box in place of the star to add up to 3 photos
+ *   (optional). Once it's closed, they orbit your star, as they will on your
+ *   story page.
+ * - Notes opens a box in place of the star, for jotting down what to say.
+ *   They stay on the phone: never shared or saved, gone when you leave.
+ */
+import * as ImagePicker from "expo-image-picker";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Animated, Easing, Image, Keyboard, KeyboardAvoidingView, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
+
+import { PillButton } from "../components/ControlButtons";
+import { IconButton } from "../components/IconButton";
+import { BackIcon, CheckIcon, CloseIcon, NotesIcon, StarIcon, UploadPhotoIcon } from "../components/icons";
+import { OrbitingPhotos } from "../components/OrbitingPhotos";
+import { ScreenHeader } from "../components/ScreenHeader";
+import { SkyBackground } from "../components/SkyBackground";
+import { PanelBox } from "../components/Transcript";
+import {
+  NotesBox,
+  PreviewControls,
+  RecorderControls,
+  SendButton,
+  useVoiceRecorder,
+} from "../components/VoiceRecorder";
+import { colors } from "../constants/colors";
+import { iconSize, radius, spacing } from "../constants/spacing";
+import { themeLabel, type Theme } from "../constants/themes";
+import { typography } from "../constants/typography";
+import { MAX_PHOTOS, postStory, type NewPhoto, type StoryPhoto } from "../data/stories";
+import { useUserId } from "../lib/auth";
+
+/** Longest story, in seconds. About 5 MB, well under the 50 MB storage limit. */
+const MAX_RECORDING_SECONDS = 5 * 60;
+/** The usual star size (no photos), same as on the story page. */
+const STAR_SIZE = 160;
+/** The star grows one step every this many seconds of recording. */
+const GROW_EVERY_SECONDS = 30;
+/** Size when recording starts, and how much each step adds: 40, 80, 120, 160 at 1:30. */
+const STAR_START_SIZE = 40;
+const STAR_GROW_STEP = 40;
+/**
+ * Biggest it gets (200, at 2:00), so long stories still fit on the page.
+ * The same with or without photos, so adding photos never shrinks it; any
+ * bigger and it would run into the orbiting photos.
+ */
+const STAR_MAX_SIZE = STAR_SIZE * 1.25;
+/** How long each growth step takes to ease in. Slow on purpose. */
+const GROW_ANIMATION_MS = 4000;
+
+/** How big the star is after this many seconds of recording. */
+function starSizeAt(seconds: number) {
+  const steps = Math.floor(seconds / GROW_EVERY_SECONDS);
+  return Math.min(STAR_START_SIZE + steps * STAR_GROW_STEP, STAR_MAX_SIZE);
+}
+const PHOTO_TILE_SIZE = 88;
+
+/** What's showing above or in place of the star, if anything. */
+type Panel = "photos" | "notes";
+
+export default function RecordStoryScreen() {
+  const router = useRouter();
+  const { promptId, theme, question } = useLocalSearchParams<{ promptId: string; theme: Theme; question: string }>();
+
+  if (!promptId || !question) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.plum }}>
+        <ScreenHeader
+          title="Your story"
+          left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
+        />
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl }}>
+          <SkyBackground />
+          <Text style={[typography.body, { textAlign: "center" }]}>Go back and pick a prompt first.</Text>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      <Composer
+        promptId={promptId}
+        theme={theme}
+        question={question}
+        onCancel={() => router.back()}
+        onShared={() => {
+          // Back to a fresh prompt page underneath, then over to your sky.
+          router.dismissAll();
+          router.navigate("/");
+        }}
+      />
+    </View>
+  );
+}
+
+type ComposerProps = {
+  promptId: string;
+  theme: Theme;
+  question: string;
+  onCancel: () => void;
+  onShared: () => void;
+};
+
+function Composer({ promptId, theme, question, onCancel, onShared }: ComposerProps) {
+  const userId = useUserId();
+  const [photos, setPhotos] = useState<NewPhoto[]>([]);
+  const [notes, setNotes] = useState("");
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panelExpanded, setPanelExpanded] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  /** Whether your recording is playing back, so the star can breathe along. */
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () =>
+      setKeyboardOpen(true),
+    );
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () =>
+      setKeyboardOpen(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  const { recording, clearRecording, isRecording, recordedSeconds, startRecording, stopRecording } = useVoiceRecorder({
+    maxSeconds: MAX_RECORDING_SECONDS,
+    permissionMessage: "To record your story, allow microphone access in Settings.",
+  });
+
+  const hasDraft = recording !== null || isRecording || photos.length > 0;
+  // You can share mid-recording; the check mark stops the recording first.
+  const canSend = !sending && (recording !== null || isRecording);
+
+  const leave = () => {
+    if (!hasDraft) return onCancel();
+    Alert.alert("Discard your story?", "Your recording and photos won't be shared.", [
+      { text: "Keep editing", style: "cancel" },
+      {
+        text: "Discard",
+        style: "destructive",
+        onPress: async () => {
+          if (isRecording) await stopRecording();
+          onCancel();
+        },
+      },
+    ]);
+  };
+
+  const discardRecording = () =>
+    Alert.alert("Record again?", "This deletes the recording you have now.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          clearRecording();
+          setPreviewPlaying(false);
+        },
+      },
+    ]);
+
+  const send = async () => {
+    if (!canSend) return;
+    setSending(true);
+    try {
+      const finished = isRecording ? await stopRecording() : recording;
+      if (!finished) throw new Error("Your recording didn't save. Try recording again.");
+      await postStory({
+        authorId: userId,
+        promptId,
+        audioUri: finished.uri,
+        durationSeconds: finished.durationSeconds,
+        photos,
+      });
+      Alert.alert("Story shared", "It's a new star in your sky.", [{ text: "OK", onPress: onShared }]);
+    } catch (e) {
+      Alert.alert("Couldn't share your story", e instanceof Error ? e.message : String(e));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const addPhotos = async () => {
+    const room = MAX_PHOTOS - photos.length;
+    if (room <= 0) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: room > 1,
+        selectionLimit: room,
+        quality: 0.8, // also turns HEIC into JPEG on iPhones
+      });
+      if (result.canceled) return;
+      const picked = result.assets.map((a) => ({
+        uri: a.uri,
+        width: a.width,
+        height: a.height,
+        mimeType: a.mimeType,
+      }));
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setPhotos((current) => [...current, ...picked].slice(0, MAX_PHOTOS));
+    } catch (e) {
+      Alert.alert("Couldn't open your photos", e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const removePhoto = (uri: string) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setPhotos((current) => current.filter((p) => p.uri !== uri));
+  };
+
+  /** Shows Photos or Notes, switches between them, or goes back to just the star. */
+  const togglePanel = (next: Panel) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    if (panel === next) {
+      setPanel(null);
+      setPanelExpanded(false);
+      Keyboard.dismiss();
+    } else {
+      setPanel(next);
+      setPanelExpanded(false);
+    }
+  };
+  const toggleExpanded = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setPanelExpanded((v) => !v);
+  };
+
+  // What shows where (top to bottom, same order as the reply page):
+  //   prompt card - hidden while typing or while Notes is open
+  //   middle (flex): the star, or Photos or Notes in place of it
+  //   action row: Photos, Notes - hidden while typing or while Notes is expanded
+  //   timer / progress line, then the record button row, with Record again
+  //     on the left and Share (a check mark) on the right
+  const showTop = !keyboardOpen && !panelExpanded;
+  const sendButton = (
+    <SendButton canSend={canSend} sending={sending} onPress={send} label="Share story" sendingLabel="Sharing story" />
+  );
+
+  return (
+    <>
+      <ScreenHeader title="Your story" left={<IconButton icon={BackIcon} label="Back" onPress={leave} />} />
+
+      <View style={{ flex: 1 }}>
+        <SkyBackground />
+
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <View
+            style={{ flex: 1, paddingTop: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.md }}
+          >
+            {/* What you're answering. Notes takes its place when open. */}
+            {showTop && panel !== "notes" && (
+              <View style={{ backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, gap: spacing.xxs }}>
+                <Text style={typography.caption}>Your prompt · {themeLabel(theme)}</Text>
+                <Text style={typography.body} numberOfLines={4}>
+                  {question}
+                </Text>
+              </View>
+            )}
+
+            {/* Middle: Notes or Photos in place of the star, or the star. */}
+            {panel === "notes" ? (
+              <NotesBox
+                notes={notes}
+                onChange={setNotes}
+                expanded={panelExpanded}
+                onToggleExpanded={toggleExpanded}
+                onClose={() => togglePanel("notes")}
+                placeholder={"Where I was…\nWho was there…\nWhy it still matters to me…"}
+                accessibilityHint="Only you can see these. They aren't shared with your story."
+              />
+            ) : panel === "photos" ? (
+              <PhotosBox
+                photos={photos}
+                onAdd={addPhotos}
+                onRemove={removePhoto}
+                onClose={() => togglePanel("photos")}
+                disabled={sending}
+              />
+            ) : (
+              <YourStar
+                photos={photos}
+                active={isRecording || previewPlaying}
+                // No star before recording; after, it stays the size it reached.
+                recordedSeconds={isRecording ? recordedSeconds : (recording?.durationSeconds ?? null)}
+              />
+            )}
+
+            {/* Action row, in the same place as the reply page's */}
+            {showTop && (
+              <View style={{ flexDirection: "row", gap: spacing.sm }}>
+                <PillButton
+                  icon={UploadPhotoIcon}
+                  label="Photos"
+                  selected={panel === "photos"}
+                  badge={photos.length > 0}
+                  accessibilityLabel={photos.length > 0 ? `Photos, ${photos.length} added` : "Photos"}
+                  onPress={() => togglePanel("photos")}
+                  style={{ flex: 1, paddingHorizontal: 0 }}
+                />
+                <PillButton
+                  icon={NotesIcon}
+                  label="Notes"
+                  selected={panel === "notes"}
+                  badge={notes.trim().length > 0}
+                  accessibilityLabel={notes.trim() ? "Notes, has notes" : "Notes"}
+                  onPress={() => togglePanel("notes")}
+                  style={{ flex: 1, paddingHorizontal: 0 }}
+                />
+              </View>
+            )}
+
+            {recording && !isRecording ? (
+              <PreviewControls
+                key={recording.uri}
+                recording={recording}
+                onDiscard={discardRecording}
+                onPlayingChange={setPreviewPlaying}
+                sendButton={sendButton}
+                disabled={sending}
+              />
+            ) : (
+              <RecorderControls
+                isRecording={isRecording}
+                recordedSeconds={recordedSeconds}
+                maxSeconds={MAX_RECORDING_SECONDS}
+                onStart={startRecording}
+                onStop={stopRecording}
+                // The check mark pops in once you start recording.
+                sendButton={isRecording ? sendButton : undefined}
+                disabled={sending}
+              />
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </>
+  );
+}
+
+type YourStarProps = {
+  photos: NewPhoto[];
+  active: boolean;
+  /** How long the recording is so far, or null before recording (no star). */
+  recordedSeconds: number | null;
+};
+
+/**
+ * Your star, with the photos you've picked orbiting it. It isn't there
+ * before you record; then it starts small and slowly grows with your
+ * recording (starSizeAt). With photos, it breathes while you record or play
+ * your recording back.
+ */
+function YourStar({ photos, active, recordedSeconds }: YourStarProps) {
+  const [side, setSide] = useState(0);
+  const size = recordedSeconds === null ? 0 : starSizeAt(recordedSeconds);
+  // The star's size compared with the usual one (1 = STAR_SIZE), animated.
+  const grow = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(grow, {
+      toValue: size / STAR_SIZE,
+      // Disappearing (Record again) is quick; growing is slow.
+      duration: size === 0 ? 300 : GROW_ANIMATION_MS,
+      easing: Easing.inOut(Easing.sin),
+      useNativeDriver: true,
+    }).start();
+  }, [size, grow]);
+
+  const orbiting: StoryPhoto[] = photos.map((p) => ({
+    id: p.uri,
+    url: p.uri,
+    caption: null,
+    width: p.width ?? null,
+    height: p.height ?? null,
+  }));
+  return (
+    <View
+      style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+      onLayout={(e) => setSide(Math.min(e.nativeEvent.layout.width, e.nativeEvent.layout.height))}
+    >
+      {orbiting.length > 0 ? (
+        <OrbitingPhotos
+          photos={orbiting}
+          playing={active}
+          starScale={grow}
+        />
+      ) : (
+        side > 0 && <GrowingStar grow={grow} drawSize={Math.min(STAR_MAX_SIZE, side)} />
+      )}
+    </View>
+  );
+}
+
+/**
+ * The star on its own, drawn at its biggest size (or the space available)
+ * and scaled down, so it stays sharp as it grows.
+ */
+function GrowingStar({ grow, drawSize }: { grow: Animated.Value; drawSize: number }) {
+  // grow is relative to STAR_SIZE; never bigger than the space.
+  const scale = grow.interpolate({
+    inputRange: [0, drawSize / STAR_SIZE],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  return (
+    <Animated.View style={{ transform: [{ scale }] }} pointerEvents="none">
+      <StarIcon size={drawSize} glow accessibilityElementsHidden importantForAccessibility="no" />
+    </Animated.View>
+  );
+}
+
+type PhotosBoxProps = {
+  photos: NewPhoto[];
+  onAdd: () => void;
+  onRemove: (uri: string) => void;
+  onClose: () => void;
+  disabled: boolean;
+};
+
+/** Up to 3 optional photos: a thumbnail for each (with remove), then an Add tile while there's room. */
+function PhotosBox({ photos, onAdd, onRemove, onClose, disabled }: PhotosBoxProps) {
+  return (
+    // With photos picked, the corner button is a check mark: "done, keep these".
+    <PanelBox
+      title="Photos"
+      onClose={onClose}
+      closeIcon={photos.length > 0 ? CheckIcon : undefined}
+      closeLabel={photos.length > 0 ? "Done with photos" : undefined}
+      style={{ flex: 1 }}
+    >
+      {/* Fills the star's space, like Notes; the photos sit in the middle of it. */}
+      <View style={{ flex: 1, justifyContent: "center", gap: spacing.md, paddingBottom: spacing.xl }}>
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: spacing.sm }}>
+          {photos.map((p, i) => (
+            <View key={p.uri}>
+              <Image
+                source={{ uri: p.uri }}
+                style={{ width: PHOTO_TILE_SIZE, height: PHOTO_TILE_SIZE, borderRadius: radius.md }}
+                accessibilityLabel={`Photo ${i + 1}`}
+              />
+              <Pressable
+                onPress={() => onRemove(p.uri)}
+                disabled={disabled}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove photo ${i + 1}`}
+                hitSlop={10}
+                style={({ pressed }) => ({
+                  position: "absolute",
+                  top: -6,
+                  right: -6,
+                  width: 24,
+                  height: 24,
+                  borderRadius: radius.full,
+                  backgroundColor: colors.plum,
+                  borderWidth: 1,
+                  borderColor: colors.white,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                <CloseIcon size={14} color={colors.white} />
+              </Pressable>
+            </View>
+          ))}
+          {photos.length < MAX_PHOTOS && (
+            <Pressable
+              onPress={onAdd}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel="Add photos"
+              style={({ pressed }) => ({
+                width: PHOTO_TILE_SIZE,
+                height: PHOTO_TILE_SIZE,
+                borderRadius: radius.md,
+                borderWidth: 1,
+                borderStyle: "dashed",
+                borderColor: "rgba(255, 255, 255, 0.6)",
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <UploadPhotoIcon size={iconSize.md} color={colors.white} />
+            </Pressable>
+          )}
+        </View>
+        <Text style={[typography.caption, { textAlign: "center" }]}>
+          Optional. Up to {MAX_PHOTOS} photos, shown around your star.
+        </Text>
+      </View>
+    </PanelBox>
+  );
+}
