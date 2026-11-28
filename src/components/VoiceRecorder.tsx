@@ -4,8 +4,9 @@
  * look and behave the same:
  *
  * - useVoiceRecorder: asks for the microphone, records up to a time limit,
- *   and stops when you leave the page.
- * - RecorderControls: before and during recording (the timer and Record / Stop).
+ *   can pause and resume, and stops when you leave the page.
+ * - RecorderControls: before and during recording (the timer, Record /
+ *   Pause / Resume, and Finish).
  * - PreviewControls: after recording (progress line, Play / Pause, Record again).
  * - SendButton: the check mark beside the record button.
  * - NotesBox: notes for what to say. Only on this phone; never sent.
@@ -55,15 +56,53 @@ type VoiceRecorderOptions = {
 };
 
 /**
- * Records one voice clip. Stops at the time limit, and when the page is left
+ * Records one voice clip. You can pause and resume while recording; Finish
+ * (stopRecording) ends it. Stops at the time limit, and when the page is left
  * or covered. `recording` is the finished clip, kept until you clear it.
+ *
+ * `isRecording` is true for the whole recording session, including while
+ * paused. `isPaused` tells the two apart.
  */
 export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorderOptions) {
   const [recording, setRecording] = useState<Recording | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  /**
+   * Whether a recording session is going (recording or paused). Tracked here
+   * the moment you tap, not read from the recorder, which only reports every
+   * 200 ms: waiting for it made the controls flicker back to "not recording"
+   * for a moment when you started or resumed.
+   */
+  const [inSession, setInSession] = useState(false);
+  // A ref too, so the leave-the-page cleanup sees the latest value.
+  const pausedRef = useRef(false);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 200);
-  const isRecording = recorderState.isRecording;
+  const isRecording = inSession;
   const recordedSeconds = recorderState.durationMillis / 1000;
+
+  const setPaused = (paused: boolean) => {
+    pausedRef.current = paused;
+    setIsPaused(paused);
+  };
+
+  /** Pauses without ending the recording. Resume picks up where you left off. */
+  const pauseRecording = () => {
+    try {
+      recorder.pause();
+      setPaused(true);
+    } catch (e) {
+      Alert.alert("Couldn't pause", e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const resumeRecording = () => {
+    try {
+      recorder.record();
+      setPaused(false);
+    } catch (e) {
+      Alert.alert("Couldn't resume recording", e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const startRecording = async () => {
     try {
@@ -78,6 +117,8 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
+      setPaused(false);
+      setInSession(true);
     } catch (e) {
       Alert.alert("Couldn't start recording", e instanceof Error ? e.message : String(e));
     }
@@ -91,6 +132,9 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
     } catch {
       // Already stopped.
     }
+    pausedRef.current = false;
+    setIsPaused(false);
+    setInSession(false);
     // Back to playback mode, so listening back comes out of the speaker.
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     const finished = recorder.uri ? { uri: recorder.uri, durationSeconds: seconds } : null;
@@ -108,7 +152,7 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
     useCallback(
       () => () => {
         try {
-          if (recorder.isRecording) stopRecording();
+          if (recorder.isRecording || pausedRef.current) stopRecording();
         } catch {
           // The recorder was already released.
         }
@@ -121,8 +165,11 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
     recording,
     clearRecording: () => setRecording(null),
     isRecording,
+    isPaused,
     recordedSeconds,
     startRecording,
+    pauseRecording,
+    resumeRecording,
     stopRecording,
   };
 }
@@ -170,7 +217,7 @@ export function SendButton({
 
 /**
  * The bottom of the page: a status line (the timer while recording, the
- * progress bar after; none before, to save space), then the main button
+ * progress bar after; empty before, keeping its space so nothing jumps), then the main button
  * centered with round buttons either side (Record again, Send).
  */
 function ControlsLayout({
@@ -179,7 +226,7 @@ function ControlsLayout({
   main,
   right,
 }: {
-  /** Leave out for no status line (before recording), to save space. */
+  /** Leave out for no status line. RecorderControls passes an empty one before recording so the buttons don't shift. */
   status?: ReactNode;
   left?: ReactNode;
   main: ReactNode;
@@ -198,51 +245,77 @@ function ControlsLayout({
 }
 
 type RecorderControlsProps = {
+  /** True for the whole recording session, including while paused. */
   isRecording: boolean;
+  isPaused: boolean;
   recordedSeconds: number;
   maxSeconds: number;
   onStart: () => void;
-  onStop: () => void;
-  /** Leave out to hide Send (before recording starts). */
-  sendButton?: ReactNode;
+  onPause: () => void;
+  onResume: () => void;
+  /** Ends the recording so you can listen back before sending. */
+  onFinish: () => void;
   disabled: boolean;
 };
 
-/** Before and during recording: a timer line and the Record / Stop button. */
+/**
+ * Before and during recording: a timer line, Record / Pause / Resume in the
+ * main spot, and Finish (a square) on the right once you've started.
+ *
+ * There's deliberately no Send here: you finish first, listen back if you
+ * like, then send. That way a stray tap mid-recording can't post anything.
+ */
 export function RecorderControls({
   isRecording,
+  isPaused,
   recordedSeconds,
   maxSeconds,
   onStart,
-  onStop,
-  sendButton,
+  onPause,
+  onResume,
+  onFinish,
   disabled,
 }: RecorderControlsProps) {
+  const time = `${formatTime(recordedSeconds)} / ${formatTime(maxSeconds)}`;
   return (
     <ControlsLayout
-      right={sendButton}
+      right={
+        isRecording ? (
+          <RoundButton icon={StopRecordingIcon} label="Finish recording" onPress={onFinish} disabled={disabled} />
+        ) : undefined
+      }
+      // Before recording, an empty status line keeps its space, so the buttons
+      // don't jump up and down when you start.
       status={
         isRecording ? (
           <View
             style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs }}
             accessibilityLiveRegion="polite"
-            accessibilityLabel={`Recording, ${formatTime(recordedSeconds)} of ${formatTime(maxSeconds)}`}
+            accessibilityLabel={`${isPaused ? "Paused" : "Recording"}, ${formatTime(recordedSeconds)} of ${formatTime(maxSeconds)}`}
           >
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.red }} />
-            <Text style={[timeText, { opacity: 1 }]}>
-              {formatTime(recordedSeconds)} / {formatTime(maxSeconds)}
-            </Text>
+            {/* Red dot while recording; a dim one while paused */}
+            <View
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: 5,
+                backgroundColor: isPaused ? "rgba(255, 255, 255, 0.5)" : colors.red,
+              }}
+            />
+            <Text style={[timeText, { opacity: 1 }]}>{isPaused ? `Paused · ${time}` : time}</Text>
           </View>
-        ) : null
+        ) : (
+          <View />
+        )
       }
       main={
         <MainButton
-          label={isRecording ? "Stop recording" : "Start recording"}
-          onPress={isRecording ? onStop : onStart}
+          label={!isRecording ? "Start recording" : isPaused ? "Resume recording" : "Pause recording"}
+          onPress={!isRecording ? onStart : isPaused ? onResume : onPause}
           disabled={disabled}
         >
-          {isRecording ? (
-            <StopRecordingIcon size={controlSize.mainIcon - 4} color={colors.white} fill={colors.white} />
+          {isRecording && !isPaused ? (
+            <PauseIcon size={controlSize.mainIcon} color={colors.white} fill={colors.white} />
           ) : (
             <MicIcon size={controlSize.mainIcon} color={colors.white} />
           )}

@@ -16,10 +16,11 @@
  * - Voice / Write switch. Each keeps its own draft, so
  *   switching back and forth doesn't lose anything. Whichever is showing is
  *   what gets sent.
- * - Voice: tap to record (up to 3 minutes), tap again to stop. The main
- *   button then plays your recording back; Record again is on its left.
- *   Send pops in on the right once you start recording; tapping it while
- *   recording stops and sends in one go.
+ * - Voice: tap to record (up to 3 minutes). While recording, the main
+ *   button pauses and resumes; Finish (a square, on the right) ends the
+ *   recording. The main button then plays your recording back, with Record
+ *   again on its left and Send on its right. Send never appears
+ *   mid-recording.
  * - Transcript swaps the star for the story's transcript, right on the page,
  *   as on the story page. Notes opens a box in the same place. One at a time,
  *   so you can read the story or your notes while you record. Notes' expand
@@ -147,15 +148,25 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
     };
   }, []);
 
-  const { recording, clearRecording, isRecording, recordedSeconds, startRecording, stopRecording } = useVoiceRecorder({
+  const {
+    recording,
+    clearRecording,
+    isRecording,
+    isPaused,
+    recordedSeconds,
+    startRecording,
+    pauseRecording,
+    resumeRecording,
+    stopRecording,
+  } = useVoiceRecorder({
     maxSeconds: MAX_RECORDING_SECONDS,
     permissionMessage:
       "To leave a voice reply, allow microphone access in Settings. You can also write your reply instead.",
   });
 
   const hasDraft = text.trim().length > 0 || recording !== null || isRecording;
-  // Voice: you can send mid-recording; Send stops the recording first.
-  const canSend = !sending && (mode === "text" ? text.trim().length > 0 : recording !== null || isRecording);
+  // Voice: Send appears once you've finished recording (not mid-recording).
+  const canSend = !sending && (mode === "text" ? text.trim().length > 0 : recording !== null && !isRecording);
 
   const leave = () => {
     if (!hasDraft) return onDone();
@@ -291,7 +302,7 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
               text box share the space equally; Notes expanded takes it all.
             */}
             {panelBox}
-            {mode === "voice" && !panel && <StoryStar story={story} active={isRecording || previewPlaying} />}
+            {mode === "voice" && !panel && <StoryStar story={story} active={(isRecording && !isPaused) || previewPlaying} />}
             {mode === "text" && !panelExpanded && (
               <WriteBox value={text} onChange={setText} editable={!sending} sendButton={sendButton} />
             )}
@@ -336,10 +347,11 @@ function Composer({ story, userId, onDone }: { story: StoryDetail; userId: strin
                   isRecording={isRecording}
                   recordedSeconds={recordedSeconds}
                   maxSeconds={MAX_RECORDING_SECONDS}
+                  isPaused={isPaused}
                   onStart={startRecording}
-                  onStop={stopRecording}
-                  // Send pops in once you start recording.
-                  sendButton={isRecording ? sendButton : undefined}
+                  onPause={pauseRecording}
+                  onResume={resumeRecording}
+                  onFinish={stopRecording}
                   disabled={sending}
                 />
               ))}
