@@ -18,10 +18,12 @@ type Props = {
   size?: number;
   /** Line thickness in points, whatever the size. Leave out for Lucide's default (scales with size). */
   strokeWidth?: number;
+  /** Fills the icon, e.g. a filled bookmark for "saved". */
+  fill?: string;
 };
 
 /** A tappable icon with a 44pt touch target and a screen reader label. */
-export function IconButton({ icon: Icon, label, onPress, color = colors.white, size = iconSize.lg, strokeWidth }: Props) {
+export function IconButton({ icon: Icon, label, onPress, color = colors.white, size = iconSize.lg, strokeWidth, fill = "none" }: Props) {
   return (
     <Pressable
       onPress={onPress}
@@ -36,9 +38,9 @@ export function IconButton({ icon: Icon, label, onPress, color = colors.white, s
       })}
     >
       {strokeWidth === undefined ? (
-        <Icon size={size} color={color} />
+        <Icon size={size} color={color} fill={fill} />
       ) : (
-        <Icon size={size} color={color} strokeWidth={strokeWidth} absoluteStrokeWidth />
+        <Icon size={size} color={color} fill={fill} strokeWidth={strokeWidth} absoluteStrokeWidth />
       )}
     </Pressable>
   );
