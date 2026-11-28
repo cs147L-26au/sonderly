@@ -20,6 +20,8 @@
  *   (optional). Once it's closed, they orbit your star, as they will on your
  *   story page.
  * - Notes opens a box in place of the star, for jotting down what to say.
+ *   The prompt stays visible above it (even while typing) unless you tap
+ *   expand, so you can see what you're answering as you write.
  *   They stay on the phone: never shared or saved, gone when you leave.
  */
 import * as ImagePicker from "expo-image-picker";
@@ -249,11 +251,14 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
   };
 
   // What shows where (top to bottom, same order as the reply page):
-  //   prompt card - hidden while typing or while Notes is open
-  //   middle (flex): the star, or Photos or Notes in place of it
+  //   prompt card - always shown, except while Notes is expanded
+  //   middle (flex): the star, or Photos or Notes in place of it. Notes
+  //     shrinks to fit the space left under the prompt; expanded, it takes
+  //     the prompt's space too.
   //   action row: Photos, Notes - hidden while typing or while Notes is expanded
   //   timer / progress line, then the record button row, with Record again
   //     on the left and Share (a check mark) on the right
+  const showPrompt = !panelExpanded;
   const showTop = !keyboardOpen && !panelExpanded;
   const sendButton = (
     <SendButton canSend={canSend} sending={sending} onPress={send} label="Share story" sendingLabel="Sharing story" />
@@ -270,8 +275,8 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
           <View
             style={{ flex: 1, paddingTop: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.md }}
           >
-            {/* What you're answering. Notes takes its place when open. */}
-            {showTop && panel !== "notes" && (
+            {/* What you're answering. Stays above Notes; only expanding Notes covers it. */}
+            {showPrompt && (
               <View style={{ backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, gap: spacing.xxs }}>
                 <Text style={typography.caption}>Your prompt · {themeLabel(theme)}</Text>
                 <Text style={typography.body} numberOfLines={4}>

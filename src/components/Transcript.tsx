@@ -279,16 +279,6 @@ function ScrollArea({ children, scrollRef, onViewHeight, onScrollBeginDrag, extr
   const [contentHeight, setContentHeight] = useState(0);
   const scrollY = useRef(new Animated.Value(0)).current;
 
-  const scrollable = viewHeight > 0 && contentHeight > viewHeight;
-  // The track lines up with the text, and stops short of the bottom so the
-  // box's rounded corner doesn't clip it.
-  const trackHeight = Math.max(0, viewHeight - TRANSCRIPT_PADDING.paddingTop - TRANSCRIPT_PADDING.paddingBottom);
-  const thumbHeight = scrollable
-    ? Math.min(trackHeight, Math.max(SCROLLBAR_MIN_THUMB, (trackHeight * viewHeight) / contentHeight))
-    : 0;
-  const maxScroll = Math.max(1, contentHeight - viewHeight);
-  const thumbTravel = Math.max(0, trackHeight - thumbHeight);
-
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -311,39 +301,78 @@ function ScrollArea({ children, scrollRef, onViewHeight, onScrollBeginDrag, extr
         {children}
       </ScrollView>
 
-      {scrollable && (
-        <View
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{
-            position: "absolute",
-            top: TRANSCRIPT_PADDING.paddingTop,
-            bottom: TRANSCRIPT_PADDING.paddingBottom,
-            right: 0,
-            width: SCROLLBAR_WIDTH,
-            borderRadius: SCROLLBAR_WIDTH / 2,
-            backgroundColor: TRACK,
-          }}
-        >
-          <Animated.View
-            style={{
-              height: thumbHeight,
-              borderRadius: SCROLLBAR_WIDTH / 2,
-              backgroundColor: colors.white,
-              transform: [
-                {
-                  translateY: scrollY.interpolate({
-                    inputRange: [0, maxScroll],
-                    outputRange: [0, thumbTravel],
-                    extrapolate: "clamp",
-                  }),
-                },
-              ],
-            }}
-          />
-        </View>
-      )}
+      <ScrollIndicator
+        viewHeight={viewHeight}
+        contentHeight={contentHeight}
+        scrollY={scrollY}
+        top={TRANSCRIPT_PADDING.paddingTop}
+        bottom={TRANSCRIPT_PADDING.paddingBottom}
+      />
+    </View>
+  );
+}
+
+type ScrollIndicatorProps = {
+  /** Height of the visible, scrolling area. */
+  viewHeight: number;
+  /** Full height of what's inside it. */
+  contentHeight: number;
+  /** How far it's scrolled, kept up to date by the scrolling view. */
+  scrollY: Animated.Value;
+  /** Space above and below the track, so it lines up with the text. */
+  top: number;
+  bottom: number;
+  right?: number;
+};
+
+/**
+ * The always-visible scroll bar on the right of the transcript and Notes, so
+ * it's obvious there's more to read. The system scroll bar only appears while
+ * scrolling on iOS, so this draws its own. Place it inside a View that wraps
+ * the scrolling view; it only shows when the content is longer than the view.
+ */
+export function ScrollIndicator({ viewHeight, contentHeight, scrollY, top, bottom, right = 0 }: ScrollIndicatorProps) {
+  const scrollable = viewHeight > 0 && contentHeight > viewHeight + 1;
+  if (!scrollable) return null;
+
+  // The track lines up with the text, and stops short of the bottom so the
+  // box's rounded corner doesn't clip it.
+  const trackHeight = Math.max(0, viewHeight - top - bottom);
+  const thumbHeight = Math.min(trackHeight, Math.max(SCROLLBAR_MIN_THUMB, (trackHeight * viewHeight) / contentHeight));
+  const maxScroll = Math.max(1, contentHeight - viewHeight);
+  const thumbTravel = Math.max(0, trackHeight - thumbHeight);
+
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        position: "absolute",
+        top,
+        bottom,
+        right,
+        width: SCROLLBAR_WIDTH,
+        borderRadius: SCROLLBAR_WIDTH / 2,
+        backgroundColor: TRACK,
+      }}
+    >
+      <Animated.View
+        style={{
+          height: thumbHeight,
+          borderRadius: SCROLLBAR_WIDTH / 2,
+          backgroundColor: colors.white,
+          transform: [
+            {
+              translateY: scrollY.interpolate({
+                inputRange: [0, maxScroll],
+                outputRange: [0, thumbTravel],
+                extrapolate: "clamp",
+              }),
+            },
+          ],
+        }}
+      />
     </View>
   );
 }
