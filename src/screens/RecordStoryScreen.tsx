@@ -9,10 +9,12 @@
  * once there's a recording and Share (a check mark) on its right.
  *
  * - Voice only: a story is always a recording.
- * - Tap to record (up to 5 minutes), tap again to stop. The main button then
- *   plays your recording back; Record again is on its left. The check mark
- *   pops in on the right once you start recording; tapping it while
- *   recording stops and shares in one go.
+ * - Tap to record (up to 5 minutes). While recording, the main button
+ *   pauses and resumes; Finish (a square, on the right) ends the recording.
+ *   The main button then plays your recording back, with Record again on
+ *   its left and Share (a check mark) on its right. Share asks you to
+ *   confirm before posting. It never appears mid-recording, so a stray tap
+ *   can't post an unfinished story.
  * - Your star isn't there until you start recording. It appears small and
  *   grows a little every 30 seconds, reaching the usual star size at 1:30
  *   (see starSizeAt). Longer stories keep growing until 2:00.
@@ -37,6 +39,7 @@ import { ScreenHeader } from "../components/ScreenHeader";
 import { SkyBackground } from "../components/SkyBackground";
 import { PanelBox } from "../components/Transcript";
 import {
+  formatTime,
   NotesBox,
   PreviewControls,
   RecorderControls,
@@ -146,14 +149,25 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
     };
   }, []);
 
-  const { recording, clearRecording, isRecording, recordedSeconds, startRecording, stopRecording } = useVoiceRecorder({
+  const {
+    recording,
+    clearRecording,
+    isRecording,
+    isPaused,
+    recordedSeconds,
+    startRecording,
+    pauseRecording,
+    resumeRecording,
+    stopRecording,
+  } = useVoiceRecorder({
     maxSeconds: MAX_RECORDING_SECONDS,
     permissionMessage: "To record your story, allow microphone access in Settings.",
   });
 
   const hasDraft = recording !== null || isRecording || photos.length > 0;
-  // You can share mid-recording; the check mark stops the recording first.
-  const canSend = !sending && (recording !== null || isRecording);
+  // Share appears once you've finished recording (not mid-recording), so a
+  // stray tap can't post a story you weren't done with.
+  const canSend = !sending && recording !== null && !isRecording;
 
   const leave = () => {
     if (!hasDraft) return onCancel();
@@ -182,6 +196,21 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
         },
       },
     ]);
+
+  /** Asks before posting, with what's about to be shared. */
+  const confirmShare = () => {
+    if (!canSend || !recording) return;
+    const length = formatTime(recording.durationSeconds);
+    const withPhotos = photos.length > 0 ? ` and ${photos.length} ${photos.length === 1 ? "photo" : "photos"}` : "";
+    Alert.alert(
+      "Share your story?",
+      `Your ${length} recording${withPhotos} will be posted as a new star in your sky, where others can listen to it.`,
+      [
+        { text: "Keep editing", style: "cancel" },
+        { text: "Share", onPress: send },
+      ],
+    );
+  };
 
   const send = async () => {
     if (!canSend) return;
@@ -261,7 +290,7 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
   const showPrompt = !panelExpanded;
   const showTop = !keyboardOpen && !panelExpanded;
   const sendButton = (
-    <SendButton canSend={canSend} sending={sending} onPress={send} label="Share story" sendingLabel="Sharing story" />
+    <SendButton canSend={canSend} sending={sending} onPress={confirmShare} label="Share story" sendingLabel="Sharing story" />
   );
 
   return (
@@ -307,7 +336,7 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
             ) : (
               <YourStar
                 photos={photos}
-                active={isRecording || previewPlaying}
+                active={(isRecording && !isPaused) || previewPlaying}
                 // No star before recording; after, it stays the size it reached.
                 recordedSeconds={isRecording ? recordedSeconds : (recording?.durationSeconds ?? null)}
               />
@@ -351,10 +380,11 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
                 isRecording={isRecording}
                 recordedSeconds={recordedSeconds}
                 maxSeconds={MAX_RECORDING_SECONDS}
+                isPaused={isPaused}
                 onStart={startRecording}
-                onStop={stopRecording}
-                // The check mark pops in once you start recording.
-                sendButton={isRecording ? sendButton : undefined}
+                onPause={pauseRecording}
+                onResume={resumeRecording}
+                onFinish={stopRecording}
                 disabled={sending}
               />
             )}
