@@ -29,7 +29,7 @@ import { fonts, typography } from "../constants/typography";
 import { controlSize, MainButton, RoundButton, RoundButtonSpacer } from "./ControlButtons";
 import { CheckIcon, LockIcon, MicIcon, PauseIcon, PlayIcon, StopRecordingIcon, TrashIcon } from "./icons";
 import { ScrubBar } from "./ScrubBar";
-import { PANEL_CONTENT_PADDING, PanelBox } from "./Transcript";
+import { PANEL_CONTENT_PADDING, PanelBox, ScrollIndicator } from "./Transcript";
 
 /**
  * Space between the record button and the buttons beside it. Tighter than the
@@ -345,29 +345,54 @@ type NotesBoxProps = {
  * Notes for what to say, in a panel above the record controls, so the
  * recorder stays usable underneath. Only on this phone; never sent.
  */
+/** Space above and below the notes text (matches PANEL_CONTENT_PADDING's top). */
+const NOTES_PADDING_TOP = PANEL_CONTENT_PADDING.paddingTop;
+const NOTES_PADDING_BOTTOM = spacing.xs;
+
 export function NotesBox({ notes, onChange, expanded, onToggleExpanded, onClose, placeholder, accessibilityHint }: NotesBoxProps) {
+  // For the scroll bar on the right (same one as the transcript's).
+  const [viewHeight, setViewHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const scrollY = useRef(new Animated.Value(0)).current;
+
   return (
     <PanelBox title="Notes" onClose={onClose} expanded={expanded} onToggleExpanded={onToggleExpanded} style={{ flex: 1 }}>
-      <TextInput
-        value={notes}
-        onChangeText={onChange}
-        multiline
-        scrollEnabled
-        placeholder={placeholder}
-        placeholderTextColor="rgba(255, 255, 255, 0.4)"
-        selectionColor={colors.daffodil}
-        accessibilityLabel="Your notes"
-        accessibilityHint={accessibilityHint}
-        style={{
-          flex: 1,
-          ...typography.bodySmall,
-          fontSize: 18,
-          lineHeight: 28,
-          ...PANEL_CONTENT_PADDING,
-          paddingBottom: spacing.xs,
-          textAlignVertical: "top", // Android
-        }}
-      />
+      <View style={{ flex: 1 }}>
+        <TextInput
+          value={notes}
+          onChangeText={onChange}
+          multiline
+          scrollEnabled
+          onLayout={(e) => setViewHeight(e.nativeEvent.layout.height)}
+          onContentSizeChange={(e) =>
+            // The text's height, plus the padding above and below it.
+            setContentHeight(e.nativeEvent.contentSize.height + NOTES_PADDING_TOP + NOTES_PADDING_BOTTOM)
+          }
+          onScroll={(e) => scrollY.setValue(e.nativeEvent.contentOffset.y)}
+          placeholder={placeholder}
+          placeholderTextColor="rgba(255, 255, 255, 0.4)"
+          selectionColor={colors.daffodil}
+          accessibilityLabel="Your notes"
+          accessibilityHint={accessibilityHint}
+          style={{
+            flex: 1,
+            ...typography.bodySmall,
+            fontSize: 18,
+            lineHeight: 28,
+            ...PANEL_CONTENT_PADDING,
+            paddingBottom: NOTES_PADDING_BOTTOM,
+            textAlignVertical: "top", // Android
+          }}
+        />
+        <ScrollIndicator
+          viewHeight={viewHeight}
+          contentHeight={contentHeight}
+          scrollY={scrollY}
+          top={NOTES_PADDING_TOP}
+          bottom={NOTES_PADDING_BOTTOM}
+          right={spacing.xxs}
+        />
+      </View>
       <View
         style={{
           flexDirection: "row",
