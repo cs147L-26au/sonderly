@@ -201,6 +201,8 @@ type PanelBoxProps = {
   closeIcon?: LucideIcon;
   /** For screen readers; defaults to "Close <title>". */
   closeLabel?: string;
+  /** Hides the close button (keeping its space), e.g. when the box has its own Done button. */
+  hideClose?: boolean;
   expanded?: boolean;
   onToggleExpanded?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -211,7 +213,17 @@ type PanelBoxProps = {
  * A rounded box with close on the left, title in the middle, and an optional
  * expand button on the right. Used for Notes on the reply page.
  */
-export function PanelBox({ title, onClose, closeIcon = CloseIcon, closeLabel, expanded, onToggleExpanded, style, children }: PanelBoxProps) {
+export function PanelBox({
+  title,
+  onClose,
+  closeIcon = CloseIcon,
+  closeLabel,
+  hideClose,
+  expanded,
+  onToggleExpanded,
+  style,
+  children,
+}: PanelBoxProps) {
   const name = title.toLowerCase();
   return (
     <View
@@ -229,14 +241,19 @@ export function PanelBox({ title, onClose, closeIcon = CloseIcon, closeLabel, ex
       ]}
     >
       <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <IconButton
-          icon={closeIcon}
-          label={closeLabel ?? `Close ${name}`}
-          onPress={onClose}
-          size={CLOSE_ICON_SIZE}
-          strokeWidth={HEADER_STROKE}
-          color={HEADER_ICON_COLOR}
-        />
+        {hideClose ? (
+          // Keeps the title centered.
+          <View style={{ width: 44 }} />
+        ) : (
+          <IconButton
+            icon={closeIcon}
+            label={closeLabel ?? `Close ${name}`}
+            onPress={onClose}
+            size={CLOSE_ICON_SIZE}
+            strokeWidth={HEADER_STROKE}
+            color={HEADER_ICON_COLOR}
+          />
+        )}
         <Text style={[typography.title, { flex: 1, textAlign: "center" }]} accessibilityRole="header">
           {title}
         </Text>

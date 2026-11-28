@@ -447,14 +447,10 @@ type PhotosBoxProps = {
 /** Up to 3 optional photos: a thumbnail for each (with remove), then an Add tile while there's room. */
 function PhotosBox({ photos, onAdd, onRemove, onClose, disabled }: PhotosBoxProps) {
   return (
-    // With photos picked, the corner button is a check mark: "done, keep these".
-    <PanelBox
-      title="Photos"
-      onClose={onClose}
-      closeIcon={photos.length > 0 ? CheckIcon : undefined}
-      closeLabel={photos.length > 0 ? "Done with photos" : undefined}
-      style={{ flex: 1 }}
-    >
+    // No photos yet: X in the corner closes the box. Once you've picked some,
+    // the X goes away and a Done button appears bottom right, where the app's
+    // other confirm buttons are (e.g. Share), so it's clear your photos are kept.
+    <PanelBox title="Photos" onClose={onClose} hideClose={photos.length > 0} style={{ flex: 1 }}>
       {/* Fills the star's space, like Notes; the photos sit in the middle of it. */}
       <View style={{ flex: 1, justifyContent: "center", gap: spacing.md, paddingBottom: spacing.xl }}>
         <View style={{ flexDirection: "row", justifyContent: "center", gap: spacing.sm }}>
@@ -516,6 +512,40 @@ function PhotosBox({ photos, onAdd, onRemove, onClose, disabled }: PhotosBoxProp
           Optional. Up to {MAX_PHOTOS} photos, shown around your star.
         </Text>
       </View>
+      {photos.length > 0 && (
+        <View style={{ alignItems: "flex-end", paddingBottom: spacing.sm }}>
+          <DoneButton onPress={onClose} label="Done with photos" disabled={disabled} />
+        </View>
+      )}
     </PanelBox>
+  );
+}
+
+/**
+ * "Done" pill for confirming inside a box. Yellow like the Share check mark,
+ * but with a word on it so it isn't mistaken for sharing the story.
+ */
+function DoneButton({ onPress, label, disabled }: { onPress: () => void; label: string; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: spacing.xs,
+        paddingHorizontal: spacing.md,
+        borderRadius: radius.full,
+        backgroundColor: colors.daffodil,
+        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
+      })}
+    >
+      <CheckIcon size={iconSize.sm} color={colors.plum} />
+      <Text style={[typography.button, { color: colors.plum }]}>Done</Text>
+    </Pressable>
   );
 }
