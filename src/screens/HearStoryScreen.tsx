@@ -16,15 +16,16 @@
  *
  * Comment opens the reply page (src/screens/ReplyScreen.tsx).
  *
- * Not wired up yet: saving to the database, hearts. Save only toggles on
- * screen. The earlier story
- * page, src/screens/StoryScreen.tsx, has these and is kept for reference
- * while they are ported.
+ * Save adds the story to your Saved Stories (the bookmark on Your Stories).
+ *
+ * Not wired up yet: hearts. The earlier story page,
+ * src/screens/StoryScreen.tsx, has them and is kept for reference while
+ * they are ported.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, LayoutAnimation, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, LayoutAnimation, Pressable, Text, View } from "react-native";
 
 import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from "../components/ControlButtons";
 import { IconButton } from "../components/IconButton";
@@ -48,6 +49,7 @@ import { TranscriptText } from "../components/Transcript";
 import { colors } from "../constants/colors";
 import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
+import { setSaved as saveStory } from "../data/reactions";
 import { getStoryDetail, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
 
@@ -116,10 +118,21 @@ function Player({ story }: { story: StoryDetail }) {
   // Frequent updates, so the transcript highlights each line as it starts.
   const player = useAudioPlayer(story.audioUrl ? { uri: story.audioUrl } : null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
-  const [saved, setSaved] = useState(false);
+  const userId = useUserId();
+  const [saved, setSaved] = useState(story.savedByMe);
   const [showTranscript, setShowTranscript] = useState(false);
   /** Where you're dragging the progress bar to, if you are. */
   const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
+
+  /** Saves or unsaves right away on screen; puts it back if that fails. */
+  const toggleSaved = () => {
+    const next = !saved;
+    setSaved(next);
+    saveStory(story.id, userId, next).catch((e: Error) => {
+      setSaved(!next);
+      Alert.alert("Couldn't update your saved stories", e.message);
+    });
+  };
 
   // Play even when the iPhone's silent switch is on.
   useEffect(() => {
@@ -228,7 +241,7 @@ function Player({ story }: { story: StoryDetail }) {
           selected={saved}
           color={saved ? colors.blush : colors.white}
           fill={saved ? colors.blush : "none"}
-          onPress={() => setSaved((v) => !v)}
+          onPress={toggleSaved}
         />
       </View>
 

@@ -78,9 +78,6 @@ export default function TabsLayout() {
           tabBarIcon: ({ color }) => <ExploreIcon size={iconSize.lg} color={color} />,
         }}
       />
-
-      {/* Not tabs: hidden from the tab bar */}
-      <Tabs.Screen name="saved" options={{ href: null }} />
     </Tabs>
   );
 }
