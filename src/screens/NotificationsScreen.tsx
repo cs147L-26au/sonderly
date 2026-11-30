@@ -1,6 +1,7 @@
 /**
- * Notifications: every comment on any of your stories, newest first. Opened
- * from the bell on Your Stories.
+ * Notifications: every comment on any of your stories, and every reply to
+ * you in a conversation under a comment, newest first. Opened from the bell on
+ * Your Stories.
  *
  * Looks like one story's Notifications page (src/screens/StoryCommentsScreen.tsx)
  * but without a prompt at the top; instead each row says which story it's on,
@@ -15,6 +16,7 @@ import { CommentList } from "../components/CommentList";
 import { IconButton } from "../components/IconButton";
 import { BackIcon } from "../components/icons";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SkyBackground } from "../components/SkyBackground";
 import { colors } from "../constants/colors";
 import { spacing } from "../constants/spacing";
@@ -60,13 +62,14 @@ export default function NotificationsScreen() {
 
       <View style={{ flex: 1 }}>
         <SkyBackground />
+        <Breadcrumbs />
 
         {comments ? (
           <CommentList
             comments={comments}
             onReadChange={setRead}
             showStory
-            emptyText="When someone comments on one of your stories, it'll show up here."
+            emptyText="When someone comments on one of your stories or replies to you, it'll show up here."
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);

@@ -8,16 +8,22 @@
  * Tapping a row marks it read and opens it: the text of a written comment, or
  * a player for a voice comment. One voice comment plays at a time. Once it's
  * started, drag along its progress line to scrub.
+ *
+ * An open comment from someone else has a Reply button (the reply screen,
+ * src/screens/ReplyScreen.tsx, voice or written), or View conversation once
+ * it has replies (src/screens/CommentThreadScreen.tsx). On the
+ * all-stories page, replies to you are rows too ("@name replied to you!");
+ * tapping one marks it read and opens its conversation.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { FlatList, LayoutAnimation, Pressable, RefreshControl, Text, View } from "react-native";
 
-import { PauseIcon, PlayIcon, UserIcon } from "./icons";
+import { CommentIcon, PauseIcon, PlayIcon, UserIcon } from "./icons";
 import { ScrubBar } from "./ScrubBar";
 import { colors } from "../constants/colors";
-import { iconSize, radius, spacing } from "../constants/spacing";
+import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
 import { markNotificationRead, type StoryComment } from "../data/notifications";
 import { shortDate } from "../lib/dates";
@@ -49,6 +55,8 @@ type Props = {
 };
 
 export function CommentList({ comments, onReadChange, header, showStory, emptyText, refreshing, onRefresh }: Props) {
+  const router = useRouter();
+  const inExplore = useSegments().includes("explore" as never);
   const [openId, setOpenId] = useState<string | null>(null);
 
   // One player for the list, so only one voice comment plays at a time.
@@ -79,9 +87,23 @@ export function CommentList({ comments, onReadChange, header, showStory, emptyTe
     setPlayingId(comment.id);
   };
 
+  const openThread = (commentId: string) =>
+    router.push({ pathname: inExplore ? "/explore/thread/[id]" : "/thread/[id]", params: { id: commentId } });
+  /** Record or write the first reply to a comment, then see its conversation. */
+  const reply = (comment: StoryComment) =>
+    router.push({
+      pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]",
+      params: { id: comment.storyId, commentId: comment.id, openThread: "1" },
+    });
+
   const open = (comment: StoryComment) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setOpenId((current) => (current === comment.id ? null : comment.id));
+    if (comment.replyTo) {
+      // A reply to you: straight to its conversation.
+      openThread(comment.replyTo);
+    } else {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setOpenId((current) => (current === comment.id ? null : comment.id));
+    }
     if (comment.unread && comment.notificationId) {
       // Show it as read right away; put it back if saving fails.
       onReadChange(comment.id, true);
@@ -109,6 +131,8 @@ export function CommentList({ comments, onReadChange, header, showStory, emptyTe
           showStory={!!showStory}
           open={openId === item.id}
           onPress={() => open(item)}
+          // No replies yet: straight to replying. Otherwise see the conversation first.
+          onOpenThread={() => (item.replyCount > 0 ? openThread(item.id) : reply(item))}
           playing={playingId === item.id && status.playing}
           elapsed={playingId === item.id ? status.currentTime : 0}
           // Until this comment's file loads, show the length saved with it.
@@ -129,6 +153,8 @@ type CommentRowProps = {
   showStory: boolean;
   open: boolean;
   onPress: () => void;
+  /** Opens the conversation under this comment, or the reply screen if it has none yet. */
+  onOpenThread: () => void;
   playing: boolean;
   elapsed: number;
   duration: number;
@@ -144,14 +170,26 @@ function CommentRow({
   showStory,
   open,
   onPress,
+  onOpenThread,
   playing,
   elapsed,
   duration,
   onTogglePlay,
   onSeek,
 }: CommentRowProps) {
-  const { unread } = comment;
-  const headline = isMine ? "You left a comment" : `${comment.authorUsername} left you a comment!`;
+  const isReply = !!comment.replyTo;
+  const unread = comment.unread || comment.newReplies > 0;
+  const headline = isReply
+    ? `${comment.authorUsername} replied to you!`
+    : isMine
+      ? "You left a comment"
+      : `${comment.authorUsername} left you a comment!`;
+  /** "2 replies · 1 new", under a comment that has a conversation. */
+  const replies =
+    !isReply && comment.replyCount > 0
+      ? `${comment.replyCount} ${comment.replyCount === 1 ? "reply" : "replies"}` +
+        (comment.newReplies > 0 ? ` · ${comment.newReplies} new` : "")
+      : null;
   /** Where you're dragging the progress line to, if you are. */
   const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
   const shown = scrubSeconds ?? elapsed;
@@ -162,9 +200,9 @@ function CommentRow({
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${unread ? "Unread. " : ""}${headline}${story ? ` On: ${story}` : ""}`}
-        accessibilityHint={open ? "Closes the comment" : "Opens the comment"}
-        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${unread ? "Unread. " : ""}${headline}${story ? ` On: ${story}` : ""}${replies ? `. ${replies}` : ""}`}
+        accessibilityHint={isReply ? "Opens the conversation" : open ? "Closes the comment" : "Opens the comment"}
+        accessibilityState={isReply ? undefined : { expanded: open }}
         style={({ pressed }) => ({
           backgroundColor: unread ? UNREAD_BACKGROUND : READ_BACKGROUND,
           borderRadius: radius.md,
@@ -201,6 +239,9 @@ function CommentRow({
               <Text style={[typography.caption, { opacity: unread ? 1 : 0.65 }]} numberOfLines={open ? undefined : 1}>
                 {story}
               </Text>
+            )}
+            {replies && (
+              <Text style={[typography.caption, { opacity: unread ? 1 : 0.65 }]}>{replies}</Text>
             )}
             {open && (
               <Text style={typography.caption}>
@@ -260,6 +301,31 @@ function CommentRow({
           ) : (
             <Text style={typography.caption}>This recording isn't available right now.</Text>
           ))}
+
+        {/* Write back to whoever left it (not on your own comments) */}
+        {open && !isMine && (
+          <Pressable
+            onPress={onOpenThread}
+            accessibilityRole="button"
+            accessibilityLabel={comment.replyCount > 0 ? "View conversation" : `Reply to ${comment.authorUsername}`}
+            style={({ pressed }) => ({
+              alignSelf: "flex-start",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: spacing.xs,
+              minHeight: minTouchTarget,
+              paddingHorizontal: spacing.md,
+              borderRadius: radius.full,
+              backgroundColor: colors.blush,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <CommentIcon size={iconSize.sm} color={colors.plum} />
+            <Text style={[typography.button, { color: colors.plum }]}>
+              {comment.replyCount > 0 ? "View conversation" : "Reply"}
+            </Text>
+          </Pressable>
+        )}
       </Pressable>
 
       {/* Unread: a red dot on the top-right corner, as in the mock */}

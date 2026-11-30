@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { colors } from "../constants/colors";
+import { BreadcrumbProvider } from "../components/Breadcrumbs";
 import { AuthProvider, useAuth } from "../lib/auth";
 
 // Keep the splash screen up until the fonts are loaded and we know whether
@@ -22,7 +23,10 @@ export default function RootLayout() {
     // Needed for react-native-gesture-handler (used by ScrubBar) to work anywhere in the app.
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
-        <RootNavigator />
+        {/* Page names for the breadcrumbs under each top bar */}
+        <BreadcrumbProvider>
+          <RootNavigator />
+        </BreadcrumbProvider>
       </AuthProvider>
     </GestureHandlerRootView>
   );

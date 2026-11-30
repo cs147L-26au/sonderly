@@ -3,15 +3,17 @@
  * on it, newest first. Opened from the red badge on a star in Your Stories.
  * The rows (read / unread, tap to open) are src/components/CommentList.tsx,
  * shared with the all-stories Notifications page (src/screens/NotificationsScreen.tsx).
+ * Each comment shows how many replies it has, and opens its conversation.
  */
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import { CommentList } from "../components/CommentList";
 import { IconButton } from "../components/IconButton";
 import { BackIcon } from "../components/icons";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SkyBackground } from "../components/SkyBackground";
 import { colors } from "../constants/colors";
 import { radius, spacing } from "../constants/spacing";
@@ -39,9 +41,12 @@ export default function StoryCommentsScreen() {
     [id, userId],
   );
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Reload each time the page is opened, e.g. back from a conversation.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const setRead = (commentId: string, read: boolean) =>
     setData((d) =>
@@ -52,11 +57,13 @@ export default function StoryCommentsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
       <ScreenHeader
         title="Notifications"
+        crumb="Comments"
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
       />
 
       <View style={{ flex: 1 }}>
         <SkyBackground />
+        <Breadcrumbs />
 
         {data ? (
           <CommentList

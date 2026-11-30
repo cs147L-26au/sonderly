@@ -65,6 +65,8 @@ type TranscriptTextProps = {
   currentTime?: number;
   /** Tapping a line calls this with its start time. Leave out to make lines not tappable. */
   onSeek?: (seconds: number) => void;
+  /** Shown when status is "failed". Defaults to saying this story has none. */
+  failedText?: string;
 };
 
 /**
@@ -75,7 +77,7 @@ type TranscriptTextProps = {
  * Stories transcribed with timings show one spoken phrase per line, with the
  * line being said highlighted as the story plays. Older ones show plain text.
  */
-export function TranscriptText({ transcript, status, segments, currentTime, onSeek }: TranscriptTextProps) {
+export function TranscriptText({ transcript, status, segments, currentTime, onSeek, failedText }: TranscriptTextProps) {
   const ready = status === "ready" && !!transcript;
 
   if (ready && segments && segments.length > 0) {
@@ -85,7 +87,7 @@ export function TranscriptText({ transcript, status, segments, currentTime, onSe
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.lg }}>
         <Text style={[typography.body, { textAlign: "center", opacity: 0.8 }]}>
-          {status === "failed" ? "A transcript isn't available for this story." : "Transcript coming soon."}
+          {status === "failed" ? (failedText ?? "A transcript isn't available for this story.") : "Transcript coming soon."}
         </Text>
       </View>
     );

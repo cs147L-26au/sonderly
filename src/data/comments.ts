@@ -5,6 +5,11 @@ import { supabase } from "../lib/supabase";
 // Replies to a story, voice or written. Posting one notifies the story's
 // author automatically (a database trigger), except on your own story.
 //
+// A reply can also go in the conversation under a comment (`parentId`): then
+// it notifies the other person in that conversation instead. Only the story's
+// author and the person who left the comment can do that (the database
+// checks).
+//
 // Notes written on the reply screen are NOT stored: they stay on the phone,
 // only the person replying sees them, and they're gone when they leave.
 
@@ -19,22 +24,34 @@ export type Comment = {
   audio_path: string | null;
   duration_seconds: number | null;
   body: string | null;
+  /** For a reply, the comment whose conversation it's in. Null for a comment on the story itself. */
+  parent_id: string | null;
+  /** For a reply, the message in its conversation it answers (quoted above it), if any. */
+  reply_to_id: string | null;
   created_at: string;
 };
 
 /** Longest written reply the database accepts. */
 export const MAX_COMMENT_LENGTH = 1000;
 
+/** Who's replying, to which story, and (for a reply to a comment) which comment. */
+type NewCommentTarget = {
+  storyId: string;
+  authorId: string;
+  /** The comment whose conversation this goes in. Leave out to reply to the story itself. */
+  parentId?: string;
+  /** With parentId: the message in that conversation you're answering, shown as a quote. */
+  replyToId?: string;
+};
+
 export type NewComment =
-  | { storyId: string; authorId: string; kind: "text"; body: string }
-  | {
-      storyId: string;
-      authorId: string;
+  | (NewCommentTarget & { kind: "text"; body: string })
+  | (NewCommentTarget & {
       kind: "voice";
       /** Local file of the recording (from expo-audio). */
       audioUri: string;
       durationSeconds?: number;
-    };
+    });
 
 const AUDIO_BUCKET = "comment-audio";
 
@@ -51,7 +68,11 @@ export async function postComment(input: NewComment): Promise<Comment> {
     }
     const { data, error } = await supabase
       .from("comments")
-      .insert({ story_id: input.storyId, author_id: input.authorId, kind: "text", body })
+      .insert({ story_id: input.storyId, author_id: input.authorId, parent_id: input.parentId ?? null,
+        reply_to_id: input.replyToId ?? null,
+        kind: "text",
+        body,
+      })
       .select()
       .single();
     if (error) throw new Error(`Couldn't send your reply: ${error.message}`);
@@ -68,6 +89,8 @@ export async function postComment(input: NewComment): Promise<Comment> {
     .insert({
       story_id: input.storyId,
       author_id: input.authorId,
+      parent_id: input.parentId ?? null,
+      reply_to_id: input.replyToId ?? null,
       kind: "voice",
       audio_path: audioPath,
       duration_seconds: input.durationSeconds != null ? Math.round(input.durationSeconds) : null,
@@ -80,3 +103,4 @@ export async function postComment(input: NewComment): Promise<Comment> {
   }
   return data as Comment;
 }
+

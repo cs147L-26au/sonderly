@@ -5,6 +5,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { IconButton } from "../../../../components/IconButton";
 import { BackIcon } from "../../../../components/icons";
 import { ScreenHeader } from "../../../../components/ScreenHeader";
+import { Breadcrumbs } from "../../../../components/Breadcrumbs";
 import { SkyBackground } from "../../../../components/SkyBackground";
 import { StorySky } from "../../../../components/StorySky";
 import { colors } from "../../../../constants/colors";
@@ -40,6 +41,7 @@ export default function GalaxyScreen() {
 
       <View style={{ flex: 1 }}>
         <SkyBackground />
+        <Breadcrumbs />
 
         {error ? (
           <Message text={error} />

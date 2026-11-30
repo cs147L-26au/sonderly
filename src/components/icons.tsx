@@ -31,6 +31,7 @@ export {
   NotebookPen as NotesIcon,
   PenLine as WriteIcon,
   Send as SendIcon,
+  Reply as ReplyIcon,
   Trash as TrashIcon,
   Compass as ExploreIcon,
   FileText as TranscriptIcon,

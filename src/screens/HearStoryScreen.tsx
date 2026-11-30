@@ -14,7 +14,8 @@
  *
  * Photos orbit the star when the story has any; tapping one shows it large.
  *
- * Comment opens the reply page (src/screens/ReplyScreen.tsx).
+ * Comment opens the reply page (src/screens/ReplyScreen.tsx), or on your own
+ * story, the comments others left on it (src/screens/StoryCommentsScreen.tsx).
  *
  * Save adds the story to your Saved Stories (the bookmark on Your Stories).
  *
@@ -44,6 +45,7 @@ import {
   TranscriptIcon,
   type LucideIcon,
 } from "../components/icons";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SkyBackground } from "../components/SkyBackground";
 import { TranscriptText } from "../components/Transcript";
 import { colors } from "../constants/colors";
@@ -95,6 +97,7 @@ export default function HearStoryScreen() {
 
       <View style={{ flex: 1 }}>
         <SkyBackground />
+        <Breadcrumbs />
 
         {story ? (
           <Player story={story} />
@@ -119,6 +122,7 @@ function Player({ story }: { story: StoryDetail }) {
   const player = useAudioPlayer(story.audioUrl ? { uri: story.audioUrl } : null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const userId = useUserId();
+  const isMine = story.authorId === userId;
   const [saved, setSaved] = useState(story.savedByMe);
   const [showTranscript, setShowTranscript] = useState(false);
   /** Where you're dragging the progress bar to, if you are. */
@@ -222,11 +226,14 @@ function Player({ story }: { story: StoryDetail }) {
           marginBottom: TIME_GAP + timeText.lineHeight + TIME_GAP,
         }}
       >
+        {/* Your own story: see the comments others left. Someone else's: reply to it. */}
         <RoundButton
           icon={CommentIcon}
-          label="Reply to this story"
+          label={isMine ? "Comments on your story" : "Reply to this story"}
           onPress={() =>
-            router.push({ pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]", params: { id: story.id } })
+            isMine
+              ? router.push({ pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]", params: { id: story.id } })
+              : router.push({ pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]", params: { id: story.id } })
           }
         />
         <PillButton

@@ -36,6 +36,7 @@ import { IconButton } from "../components/IconButton";
 import { BackIcon, CheckIcon, CloseIcon, NotesIcon, StarIcon, UploadPhotoIcon } from "../components/icons";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SkyBackground } from "../components/SkyBackground";
 import { PanelBox } from "../components/Transcript";
 import {
@@ -295,10 +296,15 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
 
   return (
     <>
-      <ScreenHeader title="Your story" left={<IconButton icon={BackIcon} label="Back" onPress={leave} />} />
+      <ScreenHeader
+        title="Your story"
+        left={<IconButton icon={BackIcon} label="Back" onPress={leave} />}
+      />
 
       <View style={{ flex: 1 }}>
         <SkyBackground />
+        {/* With a draft, leave only through Back, which asks before discarding it. */}
+        <Breadcrumbs disabled={hasDraft} />
 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View

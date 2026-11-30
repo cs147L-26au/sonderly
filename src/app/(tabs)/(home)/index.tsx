@@ -48,7 +48,7 @@ export default function YourStoriesScreen() {
           <View>
             <IconButton
               icon={NotificationIcon}
-              label={hasUnread ? "Notifications, new comments" : "Notifications"}
+              label={hasUnread ? "Notifications, new comments or replies" : "Notifications"}
               onPress={() => router.push("/activity")}
             />
             {/* A red dot on the bell while any comment is unread */}

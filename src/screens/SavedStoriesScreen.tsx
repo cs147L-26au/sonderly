@@ -20,6 +20,7 @@ import { ActivityIndicator, Alert, FlatList, LayoutAnimation, Pressable, Refresh
 import { IconButton } from "../components/IconButton";
 import { BackIcon, SaveIcon, UserIcon } from "../components/icons";
 import { ScreenHeader } from "../components/ScreenHeader";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SkyBackground } from "../components/SkyBackground";
 import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
@@ -77,6 +78,7 @@ export default function SavedStoriesScreen() {
 
       <View style={{ flex: 1 }}>
         <SkyBackground />
+        <Breadcrumbs />
 
         {stories ? (
           <FlatList
