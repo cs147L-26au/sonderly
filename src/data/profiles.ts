@@ -1,3 +1,4 @@
+import type { Theme } from "../constants/themes";
 import { supabase } from "../lib/supabase";
 import { getSkyStories, type SkyStory } from "./stories";
 
@@ -75,25 +76,36 @@ export type ExploreGalaxy = {
   username: string;
   galaxy_name: string | null;
   storyCount: number;
+  /** How many of their stories are in each topic (topics with none are left out). */
+  themeCounts: Partial<Record<Theme, number>>;
 };
 
 /**
  * Everyone except you who has posted at least one story, with how many
- * stories they have. Each one is a galaxy on the Explore screen.
+ * stories they have, in total and per topic (for the topic filter). Each
+ * one is a galaxy on the Explore screen.
  */
 export async function getExploreGalaxies(myId: string): Promise<ExploreGalaxy[]> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, username, galaxy_name, stories!author_id(count)")
+    .select("id, username, galaxy_name, stories!author_id(prompt:prompts(theme))")
     .neq("id", myId);
   if (error) throw new Error(`Couldn't load galaxies: ${error.message}`);
   return (data ?? [])
-    .map((row) => ({
-      id: row.id as string,
-      username: row.username as string,
-      galaxy_name: (row.galaxy_name as string | null) ?? null,
-      storyCount: (row.stories as { count: number }[] | null)?.[0]?.count ?? 0,
-    }))
+    .map((row) => {
+      const stories = (row.stories as unknown as { prompt: { theme: Theme } | null }[] | null) ?? [];
+      const themeCounts: Partial<Record<Theme, number>> = {};
+      for (const s of stories) {
+        if (s.prompt) themeCounts[s.prompt.theme] = (themeCounts[s.prompt.theme] ?? 0) + 1;
+      }
+      return {
+        id: row.id as string,
+        username: row.username as string,
+        galaxy_name: (row.galaxy_name as string | null) ?? null,
+        storyCount: stories.length,
+        themeCounts,
+      };
+    })
     .filter((g) => g.storyCount > 0);
 }
 

@@ -38,6 +38,7 @@ export {
   Ellipsis as MoreIcon,
   FileText as TranscriptIcon,
   X as CloseIcon,
+  Search as SearchIcon,
   Lock as LockIcon,
   Maximize2 as ExpandIcon,
   Minimize2 as CollapseIcon,

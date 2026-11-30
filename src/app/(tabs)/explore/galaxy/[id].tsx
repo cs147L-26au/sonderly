@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
+import { parseTopicsParam, SkyTopicFilter, useSkyTopics } from "../../../../components/FilterChips";
 import { IconButton } from "../../../../components/IconButton";
 import { BackIcon } from "../../../../components/icons";
 import { ScreenHeader } from "../../../../components/ScreenHeader";
@@ -17,7 +18,8 @@ import { TourTarget } from "../../../../lib/tour";
 /** A person's Galaxy, opened by tapping their galaxy on Explore. Their stories are stars. */
 export default function GalaxyScreen() {
   const router = useRouter();
-  const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
+  // `topics`: the topic filter that was on in Explore, which starts on here too.
+  const { id, name, topics: topicsFromExplore } = useLocalSearchParams<{ id: string; name?: string; topics?: string }>();
   // undefined = loading, null = this person doesn't exist
   const [galaxy, setGalaxy] = useState<Galaxy | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,7 @@ export default function GalaxyScreen() {
 
   const title = galaxy ? galaxyDisplayName(galaxy.profile) : (name ?? "Galaxy");
   const description = galaxy?.profile.galaxy_description?.trim();
+  const topics = useSkyTopics(galaxy?.stories, parseTopicsParam(topicsFromExplore));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
@@ -65,8 +68,10 @@ export default function GalaxyScreen() {
                 {description}
               </Text>
             ) : null}
+            <SkyTopicFilter {...topics} />
             <TourTarget id="galaxy-sky" style={{ flex: 1 }}>
               <StorySky
+                highlightThemes={topics.selected}
                 personId={galaxy.profile.id}
                 stories={galaxy.stories}
                 storyRoute="/explore/story/[id]"

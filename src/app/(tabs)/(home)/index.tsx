@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { SkyTopicFilter, topicsParam, useSkyTopics } from "../../../components/FilterChips";
 import { IconButton } from "../../../components/IconButton";
 import { NotificationIcon, SaveIcon } from "../../../components/icons";
 import { ScreenHeader } from "../../../components/ScreenHeader";
@@ -25,6 +26,7 @@ export default function YourStoriesScreen() {
   /** Unread comments per story, for the red badges on the stars. */
   const [unread, setUnread] = useState<Record<string, number>>({});
   const hasUnread = Object.keys(unread).length > 0;
+  const topics = useSkyTopics(stories);
 
   // Reload whenever the tab is opened, so a newly posted story shows up, and
   // badges update after reading comments.
@@ -75,7 +77,12 @@ export default function YourStoriesScreen() {
         }
         right={
           <TourTarget id="home-saved">
-            <IconButton icon={SaveIcon} label="Saved stories" onPress={() => router.push("/saved")} />
+            <IconButton
+              icon={SaveIcon}
+              label="Saved stories"
+              // Saved Stories opens with the same topics on.
+              onPress={() => router.push({ pathname: "/saved", params: { topics: topicsParam(topics.selected) } })}
+            />
           </TourTarget>
         }
       />
@@ -88,14 +95,18 @@ export default function YourStoriesScreen() {
             <ActivityIndicator color={colors.daffodil} />
           </View>
         ) : (
-          <StorySky
-            personId={userId}
-            stories={stories}
-            storyRoute="/story/[id]"
-            badges={unread}
-            onBadgePress={(id) => router.push({ pathname: "/comments/[id]", params: { id } })}
-            emptyText="Your stars will appear here once you share a story."
-          />
+          <>
+            <SkyTopicFilter {...topics} />
+            <StorySky
+              personId={userId}
+              highlightThemes={topics.selected}
+              stories={stories}
+              storyRoute="/story/[id]"
+              badges={unread}
+              onBadgePress={(id) => router.push({ pathname: "/comments/[id]", params: { id } })}
+              emptyText="Your stars will appear here once you share a story."
+            />
+          </>
         )}
 
         {/* TEMPORARY for testing: remove once there's a settings screen */}

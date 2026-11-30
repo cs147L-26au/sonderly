@@ -10,21 +10,24 @@
  *
  * - Tap a row to open the story. Back returns here.
  * - The bookmark on the right of each row removes it from your saved stories.
+ * - Topic chips and a search (the magnifier) narrow the list by topic, by
+ *   the prompt's words, or by @username.
  * - Pull down to refresh. The list also reloads every time you open it, so a
  *   story you just saved or unsaved on its page is up to date.
  */
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, LayoutAnimation, Pressable, RefreshControl, Text, View } from "react-native";
 
 import { IconButton } from "../components/IconButton";
-import { BackIcon, SaveIcon, UserIcon } from "../components/icons";
+import { BackIcon, CloseIcon, SaveIcon, SearchIcon, UserIcon } from "../components/icons";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { Breadcrumbs } from "../components/Breadcrumbs";
+import { FilterChips, filterSummary, parseTopicsParam, SearchBar, searchKey } from "../components/FilterChips";
 import { SkyBackground } from "../components/SkyBackground";
 import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
-import { themeLabel } from "../constants/themes";
+import { THEMES, themeLabel, type Theme } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import { getMySavedStories, setSaved, type SavedStory } from "../data/reactions";
 import { useUserId } from "../lib/auth";
@@ -40,6 +43,32 @@ export default function SavedStoriesScreen() {
   const [stories, setStories] = useState<SavedStory[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Starts with the topic filter that was on in Your Stories, if any.
+  const { topics: topicsFromHome } = useLocalSearchParams<{ topics?: string }>();
+  const [topics, setTopics] = useState<Set<Theme>>(() => parseTopicsParam(topicsFromHome));
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const counts = useMemo(() => {
+    const c: Partial<Record<Theme, number>> = {};
+    for (const t of THEMES) c[t.id] = 0;
+    for (const s of stories ?? []) c[s.theme] = (c[s.theme] ?? 0) + 1;
+    return c;
+  }, [stories]);
+
+  const shown = useMemo(() => {
+    const q = searchKey(query);
+    return (stories ?? []).filter(
+      (s) =>
+        (topics.size === 0 || topics.has(s.theme)) &&
+        (!q || s.question.toLowerCase().includes(q) || s.authorUsername.toLowerCase().includes(q)),
+    );
+  }, [stories, topics, query]);
+  const summary = filterSummary(topics, query, shown.length, stories?.length ?? 0, {
+    one: "saved story",
+    many: "saved stories",
+  });
+  const filtering = summary !== null;
 
   const load = useCallback(
     () =>
@@ -76,14 +105,44 @@ export default function SavedStoriesScreen() {
       <ScreenHeader
         title="Saved Stories"
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
+        right={
+          stories && stories.length > 0 ? (
+            <IconButton
+              icon={searching ? CloseIcon : SearchIcon}
+              label={searching ? "Close search" : "Search saved stories"}
+              onPress={() => {
+                if (searching) setQuery("");
+                setSearching(!searching);
+              }}
+            />
+          ) : undefined
+        }
       />
 
       <View style={{ flex: 1 }}>
         <Breadcrumbs />
 
+        {stories && stories.length > 0 && (
+          <>
+            {searching && (
+              <SearchBar value={query} onChangeText={setQuery} placeholder="Search prompts or @usernames" autoFocus />
+            )}
+            <FilterChips selected={topics} onChange={setTopics} counts={counts} />
+            {summary && (
+              <Text
+                style={[typography.caption, { paddingHorizontal: spacing.md, color: colors.mutedText }]}
+                accessibilityLiveRegion="polite"
+              >
+                {summary}
+              </Text>
+            )}
+          </>
+        )}
+
         {stories ? (
           <FlatList
-            data={stories}
+            data={shown}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={(s) => s.storyId}
             contentContainerStyle={{ padding: spacing.lg, paddingTop: spacing.md, gap: spacing.sm }}
             refreshControl={
@@ -98,7 +157,9 @@ export default function SavedStoriesScreen() {
             }
             ListEmptyComponent={
               <Text style={[typography.body, { textAlign: "center", opacity: 0.8, marginTop: spacing.xl }]}>
-                Tap the bookmark on a story to save it. Your saved stories will show up here.
+                {filtering
+                  ? "No saved stories match. Try another topic or search."
+                  : "Tap the bookmark on a story to save it. Your saved stories will show up here."}
               </Text>
             }
             renderItem={({ item }) => (

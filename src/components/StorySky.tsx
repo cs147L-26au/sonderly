@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, G, Line } from "react-native-svg";
 
+import { FadeView } from "./FadeView";
 import { colors } from "../constants/colors";
 import { minTouchTarget, spacing } from "../constants/spacing";
-import { themeLabel } from "../constants/themes";
+import { themeLabel, type Theme } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import type { SkyStory } from "../data/stories";
 import { shortDate } from "../lib/dates";
@@ -17,6 +18,7 @@ import {
   layoutSky,
   STAR_SIZE,
 } from "../lib/skyLayout";
+import { useReduceMotion } from "../lib/useReduceMotion";
 import { StarIcon } from "./StarIcon";
 
 const AnimatedLine = Animated.createAnimatedComponent(Line);
@@ -34,6 +36,12 @@ type Props = {
   badges?: Record<string, number>;
   /** Tapping a star's badge. Tapping the star itself still opens the story. */
   onBadgePress?: (storyId: string) => void;
+  /**
+   * Topics picked in the page's filter. Stars and constellations outside
+   * them fade (but stay where they are and can still be tapped). Empty or
+   * left out: everything shows normally.
+   */
+  highlightThemes?: Set<Theme>;
 };
 
 /** How long the constellation lines take to draw in when the sky opens. */
@@ -50,13 +58,18 @@ const DRAW_MS = 1400;
  *
  * The constellations are only decoration: tapping a star opens its story.
  *
+ * With a topic filter on (`highlightThemes`), the other topics' stars and
+ * lines fade and the chosen constellations get brighter.
+ *
  * With Reduce Motion on, everything is shown still: no drawing in, twinkling
  * or breathing.
  */
-export function StorySky({ personId, stories, emptyText, storyRoute, badges, onBadgePress }: Props) {
+export function StorySky({ personId, stories, emptyText, storyRoute, badges, onBadgePress, highlightThemes }: Props) {
   const router = useRouter();
   const [screen, setScreen] = useState({ width: 0, height: 0 });
-  const reduceMotion = useAccessibilitySetting("reduceMotionChanged", AccessibilityInfo.isReduceMotionEnabled);
+  const reduceMotion = useReduceMotion();
+  const filtering = (highlightThemes?.size ?? 0) > 0;
+  const isBright = (theme: string) => !filtering || highlightThemes!.has(theme as Theme);
 
   const layout = useMemo(
     () =>
@@ -102,14 +115,24 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
         <ScrollView showsVerticalScrollIndicator={false}>
           <View style={{ height: layout.height }}>
             <BackgroundStars stars={layout.stars} width={screen.width} height={layout.height} still={reduceMotion} />
-            <Constellations lines={lines} width={screen.width} height={layout.height} draw={draw} />
+            <Constellations
+              lines={lines}
+              width={screen.width}
+              height={layout.height}
+              draw={draw}
+              opacityFor={(group) => (!filtering ? 0.3 : isBright(group) ? 0.6 : 0.08)}
+            />
 
             {stories.map((story, i) => {
               const { x, y } = layout.placements[i];
               const label = `${themeLabel(story.theme)} · ${shortDate(story.created_at)}`;
               const unread = badges?.[story.id] ?? 0;
               return (
-                <View key={story.id} style={[styles.item, { left: x - LABEL_WIDTH / 2, top: y - STAR_SIZE / 2 }]}>
+                <FadeView
+                  key={story.id}
+                  bright={isBright(story.theme)}
+                  style={[styles.item, { left: x - LABEL_WIDTH / 2, top: y - STAR_SIZE / 2 }]}
+                >
                   <Pressable
                     onPress={() => router.push({ pathname: storyRoute, params: { id: story.id } })}
                     accessibilityRole="button"
@@ -136,7 +159,7 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
                       <Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text>
                     </Pressable>
                   )}
-                </View>
+                </FadeView>
               );
             })}
           </View>
@@ -144,24 +167,6 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
       )}
     </View>
   );
-}
-
-/** Reads an accessibility setting (e.g. Reduce Motion) and follows changes to it. */
-function useAccessibilitySetting(
-  event: "reduceMotionChanged",
-  read: () => Promise<boolean>,
-): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let live = true;
-    read().then((v) => live && setOn(v));
-    const sub = AccessibilityInfo.addEventListener(event, setOn);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, [event, read]);
-  return on;
 }
 
 /**
@@ -199,11 +204,14 @@ function Constellations({
   width,
   height,
   draw,
+  opacityFor,
 }: {
   lines: ConstellationLine[];
   width: number;
   height: number;
   draw: Animated.Value;
+  /** How visible each topic's lines are. */
+  opacityFor: (group: string) => number;
 }) {
   if (lines.length === 0) return null;
   // Each line takes a share of the draw-in, overlapping the next a little.
@@ -224,7 +232,7 @@ function Constellations({
             stroke={colors.white}
             strokeWidth={1}
             strokeLinecap="round"
-            strokeOpacity={0.3}
+            strokeOpacity={opacityFor(l.group)}
             strokeDasharray={[l.length, l.length]}
             strokeDashoffset={draw.interpolate({
               inputRange: [start, start + span],

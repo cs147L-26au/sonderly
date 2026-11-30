@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, PanResponder, View, type LayoutChangeEvent } from "react-native";
 
+import { useReduceMotion } from "../lib/useReduceMotion";
+
 type Props = {
   /** Size of the whole canvas in points. Can be bigger than the screen in both directions. */
   contentWidth: number;
   contentHeight: number;
   children: ReactNode;
+  /**
+   * A point on the canvas to bring to the middle of the screen (as close as
+   * the edges allow), e.g. a search match. Glides there each time it changes.
+   */
+  focus?: { x: number; y: number } | null;
 };
 
 // Tuned to feel close to an iOS scroll view.
@@ -14,6 +21,7 @@ const MIN_SPEED = 0.02; // points per ms; below this the fling stops
 const SPRING = 0.15; // how hard an edge pulls back each frame
 const RUBBER = 0.45; // how far you can drag past an edge (0 = not at all)
 const DRAG_START = 6; // points moved before a touch counts as a drag, not a tap
+const FOCUS_MS = 450; // how long gliding to a `focus` point takes
 
 /**
  * A canvas you can drag in any direction, with momentum when you let go and
@@ -22,7 +30,8 @@ const DRAG_START = 6; // points moved before a touch counts as a drag, not a tap
  *
  * Built on React Native's PanResponder, so it needs no extra packages.
  */
-export function PanView({ contentWidth, contentHeight, children }: Props) {
+export function PanView({ contentWidth, contentHeight, children, focus }: Props) {
+  const reduceMotion = useReduceMotion();
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const offset = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
 
@@ -68,6 +77,33 @@ export function PanView({ contentWidth, contentHeight, children }: Props) {
   }, [contentWidth, contentHeight]);
 
   useEffect(() => stopFling, []);
+
+  // Glide to the focus point (ease out), or jump there with Reduce Motion.
+  useEffect(() => {
+    if (!focus || viewport.width === 0) return;
+    stopFling();
+    const b = bounds.current;
+    const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+    const to = {
+      x: clamp(viewport.width / 2 - focus.x, b.minX, b.maxX),
+      y: clamp(viewport.height / 2 - focus.y, b.minY, b.maxY),
+    };
+    if (reduceMotion) {
+      moveTo(to.x, to.y);
+      return;
+    }
+    const from = { ...pos.current };
+    const startedAt = Date.now();
+    const step = () => {
+      const t = Math.min(1, (Date.now() - startedAt) / FOCUS_MS);
+      const e = 1 - Math.pow(1 - t, 3);
+      moveTo(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e);
+      frame.current = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    frame.current = requestAnimationFrame(step);
+    // Only a new focus point (or screen size) starts a glide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, viewport.width, viewport.height]);
 
   /** Momentum after letting go, springing back if past an edge. */
   const fling = (vx: number, vy: number) => {
