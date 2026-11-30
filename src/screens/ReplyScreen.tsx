@@ -136,6 +136,8 @@ export default function ReplyScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
       {story && (!commentId || thread) ? (
         <Composer
           story={story}
@@ -152,7 +154,6 @@ export default function ReplyScreen() {
             left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
           />
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl }}>
-            <SkyBackground />
             {error || story === null ? (
               <Text style={[typography.body, { textAlign: "center" }]}>
                 {error ?? (commentId ? "This comment isn't here anymore." : "This story isn't here anymore.")}
@@ -380,7 +381,6 @@ function Composer({
       />
 
       <View style={{ flex: 1 }}>
-        <SkyBackground />
         {/* With a draft, leave only through Back, which asks before discarding it. */}
         <Breadcrumbs disabled={hasDraft} />
 

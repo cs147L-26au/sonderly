@@ -44,11 +44,7 @@ export type SkyLayout = {
  * Lays out a person's sky on a screen of the given size. `slots` are the
  * stories' sky_slot values; the result has one placement per slot.
  */
-export function layoutSky(
-  personId: string,
-  slots: number[],
-  screen: { width: number; height: number },
-): SkyLayout {
+export function layoutSky(personId: string, slots: number[], screen: { width: number; height: number }): SkyLayout {
   const pageCount = Math.max(1, ...slots.map((s) => Math.floor(s / SLOTS_PER_PAGE) + 1));
   const pageHeight = screen.height;
   const height = pageCount * pageHeight;
@@ -84,12 +80,7 @@ export function layoutSky(
  * spot is the one, out of several random tries, farthest from the spots
  * already taken. This looks scattered and natural but keeps stars apart.
  */
-function pageSpots(
-  rand: () => number,
-  width: number,
-  height: number,
-  neighbors: StarPlacement[],
-): StarPlacement[] {
+function pageSpots(rand: () => number, width: number, height: number, neighbors: StarPlacement[]): StarPlacement[] {
   const minX = SIDE_MARGIN + LABEL_WIDTH / 2;
   const maxX = Math.max(minX, width - SIDE_MARGIN - LABEL_WIDTH / 2);
   const minY = STAR_SIZE / 2;
@@ -127,4 +118,72 @@ function nearest(p: StarPlacement, ...groups: StarPlacement[][]) {
     }
   }
   return min;
+}
+
+/** One line of a constellation, between two story stars. Ends are trimmed so it doesn't run into the stars' glow. */
+export type ConstellationLine = {
+  /** The group (e.g. the topic) both stars belong to. */
+  group: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  length: number;
+};
+
+/** How far each line stops short of a star's center, so it meets the star's edge. */
+const LINE_INSET = STAR_SIZE * 0.32;
+
+/**
+ * Joins stars of the same group (e.g. all of someone's Food stories) into a
+ * constellation. Within a group, each star is joined to its closest star
+ * that's already in the shape (a minimum spanning tree), which gives few,
+ * short lines that rarely cross, like real star charts.
+ *
+ * `groups[i]` is the group of `placements[i]`. Stars should be newest first
+ * (like the sky's stories): each shape starts from its oldest star, so lines
+ * come out in roughly the order the stories were shared.
+ */
+export function constellationLines(groups: string[], placements: StarPlacement[]): ConstellationLine[] {
+  const byGroup = new Map<string, StarPlacement[]>();
+  groups.forEach((g, i) => {
+    const list = byGroup.get(g) ?? [];
+    list.push(placements[i]);
+    byGroup.set(g, list);
+  });
+
+  const lines: ConstellationLine[] = [];
+  for (const [group, newestFirst] of byGroup) {
+    const stars = [...newestFirst].reverse();
+    if (stars.length < 2) continue;
+
+    // Prim's algorithm, from the oldest star.
+    const inShape = [stars[0]];
+    const rest = stars.slice(1);
+    while (rest.length > 0) {
+      let best = { from: inShape[0], restIndex: 0, d: Infinity };
+      rest.forEach((s, ri) => {
+        for (const t of inShape) {
+          const d = Math.hypot(s.x - t.x, s.y - t.y);
+          if (d < best.d) best = { from: t, restIndex: ri, d };
+        }
+      });
+      const [to] = rest.splice(best.restIndex, 1);
+      inShape.push(to);
+
+      const { from, d } = best;
+      if (d <= LINE_INSET * 2) continue; // too close to draw a line between
+      const ux = (to.x - from.x) / d;
+      const uy = (to.y - from.y) / d;
+      lines.push({
+        group,
+        x1: from.x + ux * LINE_INSET,
+        y1: from.y + uy * LINE_INSET,
+        x2: to.x - ux * LINE_INSET,
+        y2: to.y - uy * LINE_INSET,
+        length: d - LINE_INSET * 2,
+      });
+    }
+  }
+  return lines;
 }

@@ -4,9 +4,9 @@
  * Conversation". The last one is the page you're on; tap an earlier one to go
  * straight back to it.
  *
- * Put <Breadcrumbs /> first inside the page's content, right after its
- * <SkyBackground />, so it sits on the sky (whose glows are placed relative
- * to the content area, not the whole screen). It renders nothing on the
+ * Put <Breadcrumbs /> first inside the page's content, under its
+ * ScreenHeader, so it sits on the sky (the page's <SkyBackground />, which
+ * fills the whole screen, top bar included). It renders nothing on the
  * first page of a tab, so tab home pages can leave it out.
  *
  * Each page's name is the title its ScreenHeader shows (or its `crumb`, when

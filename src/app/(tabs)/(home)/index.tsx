@@ -42,6 +42,8 @@ export default function YourStoriesScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
       <ScreenHeader
         title="Your Stories"
         left={
@@ -57,8 +59,8 @@ export default function YourStoriesScreen() {
                 pointerEvents="none"
                 style={{
                   position: "absolute",
-                  top: 8,
-                  right: 8,
+                  top: 10,
+                  right: 10,
                   width: 10,
                   height: 10,
                   borderRadius: 5,
@@ -74,8 +76,6 @@ export default function YourStoriesScreen() {
       />
 
       <View style={{ flex: 1 }}>
-        <SkyBackground />
-
         {error ? (
           <Message text={error} />
         ) : stories === null ? (

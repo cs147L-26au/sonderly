@@ -11,7 +11,8 @@ type Props = {
   onPress: () => void;
   color?: string;
   /**
-   * Icon size in points. Defaults to iconSize.lg. Lucide icons fill different
+   * Icon size in points. Defaults to iconSize.md (24), the standard size for
+   * icons in a top bar. Lucide icons fill different
    * amounts of their box (an X is much smaller than arrows), so icons shown
    * side by side may need different sizes to look the same.
    */
@@ -23,7 +24,7 @@ type Props = {
 };
 
 /** A tappable icon with a 44pt touch target and a screen reader label. */
-export function IconButton({ icon: Icon, label, onPress, color = colors.white, size = iconSize.lg, strokeWidth, fill = "none" }: Props) {
+export function IconButton({ icon: Icon, label, onPress, color = colors.white, size = iconSize.md, strokeWidth, fill = "none" }: Props) {
   return (
     <Pressable
       onPress={onPress}

@@ -55,13 +55,14 @@ export default function NotificationsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
       <ScreenHeader
         title="Notifications"
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
       />
 
       <View style={{ flex: 1 }}>
-        <SkyBackground />
         <Breadcrumbs />
 
         {comments ? (

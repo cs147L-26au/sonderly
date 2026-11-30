@@ -48,6 +48,8 @@ export default function ExploreScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
       <ScreenHeader title="Explore" />
 
       <View
@@ -57,7 +59,6 @@ export default function ExploreScreen() {
           setScreen({ width, height });
         }}
       >
-        <SkyBackground />
 
         {error ? (
           <Message text={error} />

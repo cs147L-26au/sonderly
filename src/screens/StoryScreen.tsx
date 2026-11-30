@@ -56,12 +56,13 @@ export default function StoryScreen() {
   if (!story) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.plum }}>
+        {/* First, so the sky also runs under the top bar. */}
+        <SkyBackground />
         <ScreenHeader
           title="Story"
           left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
         />
         <View style={styles.message}>
-          <SkyBackground />
           {error ? (
             <Text style={[typography.body, { textAlign: "center" }]}>{error}</Text>
           ) : story === null ? (
@@ -132,6 +133,8 @@ function StoryView({ story, isMine, userId }: { story: StoryDetail; isMine: bool
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
       <ScreenHeader
         title={themeLabel(story.theme)}
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
@@ -144,14 +147,13 @@ function StoryView({ story, isMine, userId }: { story: StoryDetail; isMine: bool
               accessibilityState={{ selected: saved }}
               style={({ pressed }) => [styles.iconButton, { opacity: pressed ? 0.6 : 1 }]}
             >
-              <SaveIcon size={iconSize.lg} color={colors.white} fill={saved ? colors.white : "none"} />
+              <SaveIcon size={iconSize.md} color={colors.white} fill={saved ? colors.white : "none"} />
             </Pressable>
           )
         }
       />
 
       <View style={{ flex: 1, paddingBottom: spacing.md }}>
-        <SkyBackground />
 
         <View style={styles.intro}>
           <Text style={styles.byline}>

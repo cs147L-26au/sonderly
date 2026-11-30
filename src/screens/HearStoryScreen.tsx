@@ -100,7 +100,9 @@ export default function HearStoryScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
-      {/* Same header as Your Stories, with the poster's username as the title */}
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
+      {/* Compact bar with the poster's username as the title */}
       <ScreenHeader
         title={story ? `@${story.authorUsername}` : ""}
         // The header says whose story; the breadcrumb says which ("Food story"),
@@ -110,7 +112,6 @@ export default function HearStoryScreen() {
       />
 
       <View style={{ flex: 1 }}>
-        <SkyBackground />
         <Breadcrumbs />
 
         {story ? (

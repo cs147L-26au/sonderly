@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Svg, { Circle, G, Line } from "react-native-svg";
 
 import { colors } from "../constants/colors";
 import { minTouchTarget, spacing } from "../constants/spacing";
@@ -9,8 +9,18 @@ import { themeLabel } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import type { SkyStory } from "../data/stories";
 import { shortDate } from "../lib/dates";
-import { type BackgroundStar, LABEL_WIDTH, layoutSky, STAR_SIZE } from "../lib/skyLayout";
+import {
+  type BackgroundStar,
+  type ConstellationLine,
+  constellationLines,
+  LABEL_WIDTH,
+  layoutSky,
+  STAR_SIZE,
+} from "../lib/skyLayout";
 import { StarIcon } from "./StarIcon";
+
+const AnimatedLine = Animated.createAnimatedComponent(Line);
+const AnimatedG = Animated.createAnimatedComponent(G);
 
 type Props = {
   /** Whose sky this is. Seeds the layout, so each person's sky looks different. */
@@ -26,22 +36,51 @@ type Props = {
   onBadgePress?: (storyId: string) => void;
 };
 
+/** How long the constellation lines take to draw in when the sky opens. */
+const DRAW_MS = 1400;
+
 /**
  * A person's stories as stars, scattered across the sky. Fills its parent.
  * One screen holds 8 stars; after that the sky grows upward and scrolls,
  * starting at the top with the newest. Stars never move once placed.
+ *
+ * Stories on the same topic are joined into a constellation (one shape per
+ * topic, src/lib/skyLayout.ts), and the lines draw themselves in when the sky
+ * opens. Background stars twinkle and story stars gently breathe.
+ *
+ * The constellations are only decoration: tapping a star opens its story.
+ *
+ * With Reduce Motion on, everything is shown still: no drawing in, twinkling
+ * or breathing.
  */
 export function StorySky({ personId, stories, emptyText, storyRoute, badges, onBadgePress }: Props) {
   const router = useRouter();
   const [screen, setScreen] = useState({ width: 0, height: 0 });
+  const reduceMotion = useAccessibilitySetting("reduceMotionChanged", AccessibilityInfo.isReduceMotionEnabled);
 
   const layout = useMemo(
     () =>
       screen.width > 0
-        ? layoutSky(personId, stories.map((s) => s.sky_slot), screen)
+        ? layoutSky(
+            personId,
+            stories.map((s) => s.sky_slot),
+            screen,
+          )
         : null,
     [personId, stories, screen],
   );
+  const lines = useMemo(
+    () =>
+      layout
+        ? constellationLines(
+            stories.map((s) => s.theme),
+            layout.placements,
+          )
+        : [],
+    [stories, layout],
+  );
+
+  const draw = useDrawIn(lines, reduceMotion);
 
   return (
     <View
@@ -54,7 +93,7 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
       {!layout ? null : stories.length === 0 ? (
         // An empty sky still gets its small background stars.
         <View style={{ flex: 1 }}>
-          <BackgroundStars stars={layout.stars} width={screen.width} height={layout.height} />
+          <BackgroundStars stars={layout.stars} width={screen.width} height={layout.height} still={reduceMotion} />
           <View style={styles.empty}>
             <Text style={[typography.body, { textAlign: "center" }]}>{emptyText}</Text>
           </View>
@@ -62,7 +101,8 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
       ) : (
         <ScrollView showsVerticalScrollIndicator={false}>
           <View style={{ height: layout.height }}>
-            <BackgroundStars stars={layout.stars} width={screen.width} height={layout.height} />
+            <BackgroundStars stars={layout.stars} width={screen.width} height={layout.height} still={reduceMotion} />
+            <Constellations lines={lines} width={screen.width} height={layout.height} draw={draw} />
 
             {stories.map((story, i) => {
               const { x, y } = layout.placements[i];
@@ -77,7 +117,7 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
                     accessibilityHint="Opens the story"
                     style={({ pressed }) => ({ alignItems: "center", opacity: pressed ? 0.7 : 1 })}
                   >
-                    <StarIcon size={STAR_SIZE} glow />
+                    <BreathingStar phase={i % 3} still={reduceMotion} />
                     <Text numberOfLines={1} style={styles.label}>
                       {label}
                     </Text>
@@ -106,15 +146,184 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
   );
 }
 
-/** The small, faint white dots scattered behind the story stars. */
-function BackgroundStars({ stars, width, height }: { stars: BackgroundStar[]; width: number; height: number }) {
+/** Reads an accessibility setting (e.g. Reduce Motion) and follows changes to it. */
+function useAccessibilitySetting(
+  event: "reduceMotionChanged",
+  read: () => Promise<boolean>,
+): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    read().then((v) => live && setOn(v));
+    const sub = AccessibilityInfo.addEventListener(event, setOn);
+    return () => {
+      live = false;
+      sub.remove();
+    };
+  }, [event, read]);
+  return on;
+}
+
+/**
+ * 0 to 1 as the constellation lines draw in. Starts over when the lines
+ * change (a new story, or the screen size), and is just 1 with Reduce Motion.
+ */
+function useDrawIn(lines: ConstellationLine[], still: boolean) {
+  const progress = useRef(new Animated.Value(still ? 1 : 0)).current;
+  const key = lines.map((l) => `${l.x1},${l.y1},${l.x2},${l.y2}`).join("|");
+  useEffect(() => {
+    if (still) {
+      progress.setValue(1);
+      return;
+    }
+    progress.setValue(0);
+    const anim = Animated.timing(progress, {
+      toValue: 1,
+      duration: DRAW_MS,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: false, // SVG line props can't use the native driver
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [key, still, progress]);
+  return progress;
+}
+
+/**
+ * The lines between stars of the same topic. Each line traces itself from
+ * one star to the next, one after another. Faint, so they don't compete with
+ * the stars.
+ */
+function Constellations({
+  lines,
+  width,
+  height,
+  draw,
+}: {
+  lines: ConstellationLine[];
+  width: number;
+  height: number;
+  draw: Animated.Value;
+}) {
+  if (lines.length === 0) return null;
+  // Each line takes a share of the draw-in, overlapping the next a little.
+  const span = Math.min(1, 2.5 / lines.length);
+  const step = lines.length > 1 ? (1 - span) / (lines.length - 1) : 0;
+
   return (
     <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-      {stars.map((s, i) => (
-        <Circle key={i} cx={s.x} cy={s.y} r={s.r} fill={colors.white} opacity={s.opacity} />
+      {lines.map((l, i) => {
+        const start = i * step;
+        return (
+          <AnimatedLine
+            key={`${l.group}-${i}`}
+            x1={l.x1}
+            y1={l.y1}
+            x2={l.x2}
+            y2={l.y2}
+            stroke={colors.white}
+            strokeWidth={1}
+            strokeLinecap="round"
+            strokeOpacity={0.3}
+            strokeDasharray={[l.length, l.length]}
+            strokeDashoffset={draw.interpolate({
+              inputRange: [start, start + span],
+              outputRange: [l.length, 0],
+              extrapolate: "clamp",
+            })}
+          />
+        );
+      })}
+    </Svg>
+  );
+}
+
+/** How many background stars twinkle: one in TWINKLE_EVERY. The rest hold still. */
+const TWINKLE_EVERY = 3;
+/** Three groups that twinkle at different speeds, so it doesn't look like one blink. */
+const TWINKLE_MS = [2600, 3400, 4300];
+
+/** The small, faint white dots scattered behind the story stars; some of them twinkle. */
+function BackgroundStars({
+  stars,
+  width,
+  height,
+  still,
+}: {
+  stars: BackgroundStar[];
+  width: number;
+  height: number;
+  still: boolean;
+}) {
+  const twinkles = useLoops(TWINKLE_MS, still);
+  const groups: BackgroundStar[][] = [[], [], [], []]; // [steady, twinkle 1, 2, 3]
+  stars.forEach((s, i) => groups[i % TWINKLE_EVERY === 0 ? 1 + ((i / TWINKLE_EVERY) % 3) : 0].push(s));
+
+  const dots = (list: BackgroundStar[]) =>
+    list.map((s, i) => <Circle key={i} cx={s.x} cy={s.y} r={s.r} fill={colors.white} opacity={s.opacity} />);
+
+  return (
+    <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <G>{dots(groups[0])}</G>
+      {twinkles.map((t, g) => (
+        <AnimatedG key={g} opacity={t.interpolate({ inputRange: [0, 1], outputRange: [1, 0.25] })}>
+          {dots(groups[g + 1])}
+        </AnimatedG>
       ))}
     </Svg>
   );
+}
+
+/** Story stars' gentle glow: three speeds, so neighboring stars don't pulse together. */
+const BREATHE_MS = [2800, 3300, 3900];
+
+/** A story's star, slowly growing and shrinking a little, like it's breathing. */
+function BreathingStar({ phase, still }: { phase: number; still: boolean }) {
+  const [breath] = useLoops([BREATHE_MS[phase]], still, true);
+  return (
+    <Animated.View
+      style={{ transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}
+    >
+      <StarIcon size={STAR_SIZE} glow />
+    </Animated.View>
+  );
+}
+
+/**
+ * Values that ease 0 → 1 → 0 forever, one per duration. They hold at 0 while
+ * `still` (Reduce Motion).
+ */
+function useLoops(durations: number[], still: boolean, nativeDriver = false) {
+  const values = useRef(durations.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (still) {
+      values.forEach((v) => v.setValue(0));
+      return;
+    }
+    const loops = values.map((v, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(v, {
+            toValue: 1,
+            duration: durations[i] / 2,
+            easing: Easing.inOut(Easing.sin),
+            useNativeDriver: nativeDriver,
+          }),
+          Animated.timing(v, {
+            toValue: 0,
+            duration: durations[i] / 2,
+            easing: Easing.inOut(Easing.sin),
+            useNativeDriver: nativeDriver,
+          }),
+        ]),
+      ),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+    // durations are constants per component
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [still, values, nativeDriver]);
+  return values;
 }
 
 const BADGE_SIZE = 22;

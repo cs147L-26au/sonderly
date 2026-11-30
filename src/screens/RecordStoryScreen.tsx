@@ -108,12 +108,13 @@ export default function RecordStoryScreen() {
   if (!promptId || !question) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.plum }}>
+        {/* First, so the sky also runs under the top bar. */}
+        <SkyBackground />
         <ScreenHeader
           title="Your story"
           left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
         />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl }}>
-          <SkyBackground />
           <Text style={[typography.body, { textAlign: "center" }]}>Go back and pick a prompt first.</Text>
         </View>
       </View>
@@ -122,6 +123,8 @@ export default function RecordStoryScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
       <Composer
         promptId={promptId}
         theme={theme}
@@ -326,7 +329,6 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
       <ScreenHeader title="Your story" left={<IconButton icon={BackIcon} label="Back" onPress={leave} />} />
 
       <View style={{ flex: 1 }}>
-        <SkyBackground />
         {/* With a draft, leave only through Back, which asks before discarding it. */}
         <Breadcrumbs disabled={hasDraft} />
 

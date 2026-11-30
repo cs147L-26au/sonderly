@@ -55,6 +55,8 @@ export default function StoryCommentsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      {/* First, so the sky also runs under the top bar. */}
+      <SkyBackground />
       <ScreenHeader
         title="Notifications"
         crumb="Comments"
@@ -62,7 +64,6 @@ export default function StoryCommentsScreen() {
       />
 
       <View style={{ flex: 1 }}>
-        <SkyBackground />
         <Breadcrumbs />
 
         {data ? (

@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useBreadcrumbTitle } from "./Breadcrumbs";
 
-import { colors } from "../constants/colors";
 import { minTouchTarget, spacing } from "../constants/spacing";
 import { typography } from "../constants/typography";
 
@@ -22,8 +21,12 @@ type Props = {
 
 /**
  * Top bar used on main screens: optional button, centered title, optional button.
- * Same color as the tab bar, and the title always uses typography.header
- * so every screen title is the same size.
+ * The title always uses typography.header so every screen title is the same
+ * size. Buttons are IconButtons: 24pt icons in 44pt touch targets.
+ *
+ * It has no background of its own: the page puts <SkyBackground /> first in
+ * its root view, so the sky runs right up under the status bar, like
+ * Instagram's see-through top bar.
  *
  * It also names the page for the breadcrumbs that pages show directly below
  * it, on the sky (src/components/Breadcrumbs.tsx).
@@ -35,7 +38,6 @@ export function ScreenHeader({ title, crumb, left, right }: Props) {
   return (
     <View
       style={{
-        backgroundColor: colors.plum,
         paddingTop: insets.top + spacing.xs,
         paddingBottom: spacing.xs,
         paddingHorizontal: spacing.md,
