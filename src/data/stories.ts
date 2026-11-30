@@ -350,3 +350,35 @@ export async function updateStoryTranscript(
   if (!data) throw new Error("You can only fix the transcripts of your own stories.");
   return { transcript: data.transcript as string, segments: parseSegments(data.transcript_segments) };
 }
+
+/**
+ * Deletes one of your stories for good. Its photos, comments, reactions,
+ * saves and notifications go with it (the database removes them). Then its
+ * recording and photo files are removed from storage.
+ *
+ * Voice comments other people left stay in their own storage folders: only
+ * they can delete those files. Nothing links to them anymore.
+ */
+export async function deleteStory(storyId: string): Promise<void> {
+  // Find the files first: once the story row is gone, so is the list.
+  const { data: files, error: filesError } = await supabase
+    .from("stories")
+    .select("audio_path, pictures(storage_path)")
+    .eq("id", storyId)
+    .maybeSingle();
+  if (filesError) throw new Error(`Couldn't delete this story: ${filesError.message}`);
+
+  const { error } = await supabase.from("stories").delete().eq("id", storyId);
+  if (error) throw new Error(`Couldn't delete this story: ${error.message}`);
+
+  // The story is already gone for everyone; leftover files are only a warning.
+  const row = files as unknown as { audio_path: string; pictures: { storage_path: string }[] } | null;
+  if (!row) return;
+  const results = await Promise.all([
+    supabase.storage.from(AUDIO_BUCKET).remove([row.audio_path]),
+    row.pictures.length > 0
+      ? supabase.storage.from(PICTURES_BUCKET).remove(row.pictures.map((p) => p.storage_path))
+      : Promise.resolve({ error: null }),
+  ]);
+  for (const r of results) if (r.error) console.warn(`Story ${storyId} deleted, but a file wasn't:`, r.error.message);
+}

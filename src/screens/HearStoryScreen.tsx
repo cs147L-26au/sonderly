@@ -33,7 +33,7 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, LayoutAnimation, Pressable, Text, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Alert, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
 
 import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from "../components/ControlButtons";
 import { IconButton } from "../components/IconButton";
@@ -42,6 +42,7 @@ import { ScreenHeader } from "../components/ScreenHeader";
 import { ScrubBar } from "../components/ScrubBar";
 import {
   BackIcon,
+  MoreIcon,
   CommentIcon,
   MicIcon,
   PauseIcon,
@@ -63,7 +64,7 @@ import { colors } from "../constants/colors";
 import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
 import { setSaved as saveStory } from "../data/reactions";
-import { getStoryDetail, updateStoryTranscript, type StoryDetail } from "../data/stories";
+import { deleteStory, getStoryDetail, updateStoryTranscript, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
 import { TourTarget } from "../lib/tour";
 
@@ -99,6 +100,50 @@ export default function HearStoryScreen() {
       .catch((e: Error) => setError(e.message));
   }, [id, userId]);
 
+  const [deleting, setDeleting] = useState(false);
+  const isMine = !!story && story.authorId === userId;
+
+  /** Asks twice (menu, then "are you sure"), since deleting can't be undone. */
+  const confirmDelete = () =>
+    Alert.alert(
+      "Delete this story?",
+      "Your recording, photos and everyone's comments on it will be removed for good. This can't be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            if (!story) return;
+            setDeleting(true);
+            try {
+              await deleteStory(story.id);
+              // Back to the sky it was opened from; its star is gone there.
+              router.back();
+            } catch (e) {
+              setDeleting(false);
+              Alert.alert("Couldn't delete this story", e instanceof Error ? e.message : String(e));
+            }
+          },
+        },
+      ],
+    );
+
+  /** The ... menu on your own stories. Only Delete for now; more options can go here later. */
+  const openMenu = () => {
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: ["Delete story", "Cancel"], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
+        (i) => i === 0 && confirmDelete(),
+      );
+    } else {
+      Alert.alert("Your story", undefined, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete story", style: "destructive", onPress: confirmDelete },
+      ]);
+    }
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
       {/* First, so the sky also runs under the top bar. */}
@@ -110,6 +155,16 @@ export default function HearStoryScreen() {
         // so it doesn't repeat the galaxy before it.
         crumb={story ? `${themeLabel(story.theme)} story` : "Story"}
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
+        // Only on your own stories, top right, out of the way of Play.
+        right={
+          isMine ? (
+            deleting ? (
+              <ActivityIndicator color={colors.white} accessibilityLabel="Deleting story" />
+            ) : (
+              <IconButton icon={MoreIcon} label="More options for your story" onPress={openMenu} />
+            )
+          ) : undefined
+        }
       />
 
       <View style={{ flex: 1 }}>
