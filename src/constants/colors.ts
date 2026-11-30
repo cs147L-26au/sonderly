@@ -21,6 +21,9 @@ export const colors = {
   // green; the swatch and the name are red, so this uses Apple's system red.
   red: "#FF3B30",
 
+  // Secondary text on Plum: hints and subtitles (8.7:1 contrast on Plum).
+  mutedText: "rgba(255, 255, 255, 0.7)",
+
   // Surfaces
   // Translucent dusk for cards and secondary buttons over the sky background,
   // e.g. the prompt card on "Hear a story about..." and the Share topic tiles.

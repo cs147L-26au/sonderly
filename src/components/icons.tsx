@@ -14,6 +14,7 @@ export {
   Bookmark as SaveIcon,
   Plus as CreateStoryIcon,
   Check as CheckIcon,
+  CircleAlert as AlertIcon,
   User as UserIcon,
   House as HomeIcon,
   Heart as LikeIcon,

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { FormError } from "../../components/FormError";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { TextField } from "../../components/TextField";
 import { colors } from "../../constants/colors";
@@ -22,9 +23,9 @@ export default function SignUpScreen() {
   const [loading, setLoading] = useState(false);
   const [checkEmail, setCheckEmail] = useState(false);
 
-  // Each field updates as the person types: Blush hint while empty, red with
-  // the problem as soon as they type something invalid, Daffodil yellow with
-  // VALID_MESSAGE once it's valid.
+  // Each field updates as the person types: a muted hint while empty, an alert
+  // icon with the problem as soon as they type something invalid, a check mark
+  // with VALID_MESSAGE once it's valid (see src/components/TextField.tsx).
   const usernameIssue = username.length > 0 ? usernameProblem(username) : null;
   const usernameValid = username.length > 0 && !usernameIssue;
 
@@ -35,7 +36,7 @@ export default function SignUpScreen() {
   const passwordValid = password.length > 0 && !passwordIssue;
 
   // Only call it a mismatch once they've typed something that can't become the
-  // password, so it doesn't flash red while they're still typing it.
+  // password, so it doesn't flash an error while they're still typing it.
   const confirmIssue =
     confirmPassword.length > 0 && !password.startsWith(confirmPassword) ? "Passwords don't match." : null;
   const confirmValid = passwordValid && confirmPassword === password;
@@ -66,7 +67,7 @@ export default function SignUpScreen() {
         <Text style={typography.header} accessibilityRole="header">
           Check your email
         </Text>
-        <Text style={[typography.body, { color: colors.blush }]}>
+        <Text style={[typography.body, { color: colors.mutedText }]}>
           We sent a confirmation link to {email.trim()}. Open it, then come back and log in.
         </Text>
         <Link href="/login" replace style={[typography.button, { color: colors.daffodil }]}>
@@ -87,7 +88,7 @@ export default function SignUpScreen() {
             <Text style={typography.header} accessibilityRole="header">
               Create an account
             </Text>
-            <Text style={[typography.body, { color: colors.blush }]}>
+            <Text style={[typography.body, { color: colors.mutedText }]}>
               Your username is the only name people will see. Don't use your real name.
             </Text>
           </View>
@@ -163,11 +164,7 @@ export default function SignUpScreen() {
             />
           </View>
 
-          {error && (
-            <Text style={[typography.body, { color: colors.red }]} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          )}
+          {error && <FormError message={error} />}
 
           <View style={{ gap: spacing.md }}>
             <PrimaryButton label="Create account" onPress={submit} disabled={!canSubmit} loading={loading} />

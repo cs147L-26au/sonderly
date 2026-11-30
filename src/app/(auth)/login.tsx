@@ -3,6 +3,7 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { FormError } from "../../components/FormError";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { TextField } from "../../components/TextField";
 import { colors } from "../../constants/colors";
@@ -42,7 +43,7 @@ export default function LoginScreen() {
             <Text style={typography.header} accessibilityRole="header">
               Welcome back
             </Text>
-            <Text style={[typography.body, { color: colors.blush }]}>Log in to hear and share stories.</Text>
+            <Text style={[typography.body, { color: colors.mutedText }]}>Log in to hear and share stories.</Text>
           </View>
 
           <View style={{ gap: spacing.md }}>
@@ -77,11 +78,7 @@ export default function LoginScreen() {
             />
           </View>
 
-          {error && (
-            <Text style={[typography.body, { color: colors.red }]} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          )}
+          {error && <FormError message={error} />}
 
           <View style={{ gap: spacing.md }}>
             <PrimaryButton label="Log in" onPress={submit} disabled={!canSubmit} loading={loading} />
