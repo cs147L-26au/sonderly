@@ -12,6 +12,9 @@
  * timings show it like song lyrics: one phrase per line, the line being said
  * highlighted and kept in view, tap a line to play from there.
  *
+ * On your own story, Edit above the transcript fixes what the transcription
+ * got wrong, or writes one if it failed (src/components/TranscriptEditor.tsx).
+ *
  * Photos orbit the star when the story has any; tapping one shows it large.
  *
  * Comment opens the reply page (src/screens/ReplyScreen.tsx), or on your own
@@ -43,16 +46,18 @@ import {
   SkipForwardIcon,
   StarIcon,
   TranscriptIcon,
+  WriteIcon,
   type LucideIcon,
 } from "../components/icons";
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SkyBackground } from "../components/SkyBackground";
 import { TranscriptText } from "../components/Transcript";
+import { TranscriptEditor } from "../components/TranscriptEditor";
 import { colors } from "../constants/colors";
 import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
 import { setSaved as saveStory } from "../data/reactions";
-import { getStoryDetail, type StoryDetail } from "../data/stories";
+import { getStoryDetail, updateStoryTranscript, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
 
 const SKIP_SECONDS = 10;
@@ -125,6 +130,15 @@ function Player({ story }: { story: StoryDetail }) {
   const isMine = story.authorId === userId;
   const [saved, setSaved] = useState(story.savedByMe);
   const [showTranscript, setShowTranscript] = useState(false);
+  /** The transcript as shown: starts as saved, and updates when you fix it. */
+  const [transcript, setTranscript] = useState({
+    text: story.transcript,
+    segments: story.transcriptSegments,
+    status: story.transcriptStatus,
+  });
+  const [editingTranscript, setEditingTranscript] = useState(false);
+  // Your own story, once transcription has finished (or failed): you can fix it.
+  const canEditTranscript = isMine && transcript.status !== "pending";
   /** Where you're dragging the progress bar to, if you are. */
   const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
 
@@ -192,10 +206,34 @@ function Player({ story }: { story: StoryDetail }) {
 
         {showTranscript ? (
           <View style={{ flex: 1, marginTop: spacing.xs }}>
+            {canEditTranscript && (
+              <Pressable
+                onPress={() => {
+                  player.pause();
+                  setEditingTranscript(true);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={transcript.text ? "Edit transcript" : "Write transcript"}
+                style={({ pressed }) => ({
+                  alignSelf: "flex-end",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: spacing.xxs,
+                  paddingVertical: spacing.xxs,
+                  opacity: pressed ? 0.6 : 1,
+                })}
+              >
+                <WriteIcon size={iconSize.sm - 4} color={colors.white} />
+                <Text style={[typography.caption, { color: colors.white, fontFamily: fonts.medium }]}>
+                  {transcript.text ? "Edit" : "Write transcript"}
+                </Text>
+              </Pressable>
+            )}
             <TranscriptText
-              transcript={story.transcript}
-              status={story.transcriptStatus}
-              segments={story.transcriptSegments}
+              transcript={transcript.text}
+              status={transcript.status}
+              segments={transcript.segments}
               currentTime={elapsed}
               onSeek={(seconds) => {
                 // Like lyrics: tapping a line plays from there.
@@ -312,6 +350,18 @@ function Player({ story }: { story: StoryDetail }) {
         />
       </View>
 
+      {canEditTranscript && (
+        <TranscriptEditor
+          visible={editingTranscript}
+          transcript={transcript.text}
+          segments={transcript.segments}
+          onClose={() => setEditingTranscript(false)}
+          onSave={async (text, segments) => {
+            const saved = await updateStoryTranscript(story.id, text, segments);
+            setTranscript({ text: saved.transcript, segments: saved.segments, status: "ready" });
+          }}
+        />
+      )}
     </View>
   );
 }

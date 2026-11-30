@@ -340,3 +340,31 @@ function parseSegments(value: unknown): TranscriptSegment[] | null {
     .sort((a, b) => a.start - b.start);
   return segments.length > 0 ? segments : null;
 }
+
+/** Longest transcript the database accepts. */
+export const MAX_TRANSCRIPT_LENGTH = 20000;
+
+/**
+ * Saves your fixed transcript for one of your stories. With timed lines, pass
+ * them with their timings unchanged (only the words), so the lyrics-style
+ * highlighting keeps working; `transcript` is then the lines joined up. The
+ * database marks it edited, so it's never transcribed over again.
+ */
+export async function updateStoryTranscript(
+  storyId: string,
+  transcript: string,
+  segments: TranscriptSegment[] | null,
+): Promise<{ transcript: string; segments: TranscriptSegment[] | null }> {
+  const text = transcript.trim();
+  if (!text) throw new Error("A transcript can't be empty.");
+  const { data, error } = await supabase
+    .from("stories")
+    .update({ transcript: text, transcript_segments: segments && segments.length > 0 ? segments : null })
+    .eq("id", storyId)
+    .select("transcript, transcript_segments")
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't save the transcript: ${error.message}`);
+  // Nothing updated: not your story, or it's gone.
+  if (!data) throw new Error("You can only fix the transcripts of your own stories.");
+  return { transcript: data.transcript as string, segments: parseSegments(data.transcript_segments) };
+}

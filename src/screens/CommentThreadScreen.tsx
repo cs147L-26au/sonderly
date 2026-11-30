@@ -8,7 +8,8 @@
  * comment (written, or a voice player), then the replies, oldest first, like
  * a chat: yours on the right in blush, theirs on the left. Voice messages get
  * a player, with a Transcript toggle under it to read what was said (see
- * supabase/migrations/..._comment_transcripts.sql).
+ * supabase/migrations/..._comment_transcripts.sql). On your own, Edit next to
+ * it fixes what the transcription got wrong (src/components/TranscriptEditor.tsx).
  *
  * Reply under a message answers that one: your reply shows a quote of it at
  * the top (tap the quote to jump to it). It opens the same reply screen
@@ -21,14 +22,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, LayoutAnimation, Pressable, Text, View } from "react-native";
 
 import { IconButton } from "../components/IconButton";
-import { BackIcon, PauseIcon, PlayIcon, ReplyIcon, TranscriptIcon } from "../components/icons";
+import { BackIcon, PauseIcon, PlayIcon, ReplyIcon, TranscriptIcon, WriteIcon } from "../components/icons";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { ScrubBar } from "../components/ScrubBar";
+import { TranscriptEditor } from "../components/TranscriptEditor";
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SkyBackground } from "../components/SkyBackground";
 import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
+import { updateCommentTranscript } from "../data/comments";
 import { getThread, markThreadRead, type Thread, type ThreadMessage } from "../data/threads";
 import { useUserId } from "../lib/auth";
 import { shortDate } from "../lib/dates";
@@ -72,6 +75,13 @@ export default function CommentThreadScreen() {
       load();
     }, [load]),
   );
+
+  /** Shows a transcript you just fixed, without reloading the page. */
+  const showFixedTranscript = (messageId: string, transcript: string) => {
+    const fix = (m: ThreadMessage) =>
+      m.id === messageId ? { ...m, transcript, transcriptStatus: "ready" as const } : m;
+    setThread((t) => t && { ...t, comment: fix(t.comment), replies: t.replies.map(fix) });
+  };
 
   /** The comment, then the replies, oldest first. */
   const messages = thread ? [thread.comment, ...thread.replies] : [];
@@ -160,6 +170,9 @@ export default function CommentThreadScreen() {
                         : () => listRef.current?.scrollToIndex({ index: quoted, viewPosition: 0.3 })
                     }
                     onReply={thread.canReply ? () => reply(item) : undefined}
+                    onTranscriptFixed={
+                      item.authorId === userId ? (transcript) => showFixedTranscript(item.id, transcript) : undefined
+                    }
                   />
                 );
               }}
@@ -206,6 +219,7 @@ function Message({
   quoteIsMine,
   onQuotePress,
   onReply,
+  onTranscriptFixed,
 }: {
   message: ThreadMessage;
   mine: boolean;
@@ -217,6 +231,8 @@ function Message({
   onQuotePress?: () => void;
   /** Reply to this message. Missing if you can't reply in this conversation. */
   onReply?: () => void;
+  /** Your own voice message: called after you fix its transcript. Missing for others' messages. */
+  onTranscriptFixed?: (transcript: string) => void;
 }) {
   const textColor = mine ? colors.plum : colors.white;
   const who = mine ? "You" : `@${message.authorUsername}`;
@@ -274,7 +290,7 @@ function Message({
             ) : (
               <Text style={[typography.caption, { color: textColor }]}>This recording isn't available right now.</Text>
             )}
-            <VoiceTranscript message={message} color={textColor} />
+            <VoiceTranscript message={message} color={textColor} onFixed={onTranscriptFixed} />
           </View>
         )}
       </View>
@@ -307,10 +323,23 @@ function messagePreview(message: ThreadMessage) {
   return "🎙 Voice message";
 }
 
-/** Transcript under a voice message: tap to show what was said, tap again to hide it. */
-function VoiceTranscript({ message, color }: { message: ThreadMessage; color: string }) {
+/**
+ * Transcript under a voice message: tap to show what was said, tap again to
+ * hide it. On your own (`onFixed`), Edit fixes it once transcription is done.
+ */
+function VoiceTranscript({
+  message,
+  color,
+  onFixed,
+}: {
+  message: ThreadMessage;
+  color: string;
+  onFixed?: (transcript: string) => void;
+}) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const status = message.transcriptStatus ?? "pending";
+  const canEdit = !!onFixed && status !== "pending";
   const text =
     status === "ready" && message.transcript
       ? message.transcript
@@ -325,25 +354,58 @@ function VoiceTranscript({ message, color }: { message: ThreadMessage; color: st
 
   return (
     <View style={{ gap: spacing.xxs }}>
-      <Pressable
-        onPress={toggle}
-        hitSlop={{ top: 10, bottom: 10 }}
-        accessibilityRole="button"
-        accessibilityLabel={open ? "Hide transcript" : "Show transcript"}
-        accessibilityState={{ expanded: open }}
-        style={({ pressed }) => ({
-          alignSelf: "flex-start",
-          flexDirection: "row",
-          alignItems: "center",
-          gap: spacing.xxs,
-          opacity: pressed ? 0.6 : 1,
-        })}
-      >
-        <TranscriptIcon size={iconSize.sm - 4} color={color} />
-        <Text style={[typography.caption, { color, fontFamily: fonts.medium }]}>
-          {open ? "Hide transcript" : "Transcript"}
-        </Text>
-      </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: spacing.md }}>
+        <Pressable
+          onPress={toggle}
+          hitSlop={{ top: 10, bottom: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel={open ? "Hide transcript" : "Show transcript"}
+          accessibilityState={{ expanded: open }}
+          style={({ pressed }) => ({
+            alignSelf: "flex-start",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xxs,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <TranscriptIcon size={iconSize.sm - 4} color={color} />
+          <Text style={[typography.caption, { color, fontFamily: fonts.medium }]}>
+            {open ? "Hide transcript" : "Transcript"}
+          </Text>
+        </Pressable>
+        {canEdit && (
+          <Pressable
+            onPress={() => setEditing(true)}
+            hitSlop={{ top: 10, bottom: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={message.transcript ? "Edit transcript" : "Write transcript"}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: spacing.xxs,
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <WriteIcon size={iconSize.sm - 4} color={color} />
+            <Text style={[typography.caption, { color, fontFamily: fonts.medium }]}>
+              {message.transcript ? "Edit" : "Write one"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      {canEdit && (
+        <TranscriptEditor
+          visible={editing}
+          transcript={message.transcript}
+          onClose={() => setEditing(false)}
+          onSave={async (text) => {
+            const saved = await updateCommentTranscript(message.id, text);
+            onFixed?.(saved);
+            setOpen(true);
+          }}
+        />
+      )}
       {open && (
         <Text
           style={[

@@ -104,3 +104,22 @@ export async function postComment(input: NewComment): Promise<Comment> {
   return data as Comment;
 }
 
+
+/**
+ * Saves your fixed transcript for one of your voice comments or voice
+ * replies. The database marks it edited, so it's never transcribed over.
+ */
+export async function updateCommentTranscript(commentId: string, transcript: string): Promise<string> {
+  const text = transcript.trim();
+  if (!text) throw new Error("A transcript can't be empty.");
+  const { data, error } = await supabase
+    .from("comments")
+    .update({ transcript: text })
+    .eq("id", commentId)
+    .select("transcript")
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't save the transcript: ${error.message}`);
+  // Nothing updated: not yours, not a voice message, or gone.
+  if (!data) throw new Error("You can only fix the transcripts of your own voice messages.");
+  return data.transcript as string;
+}

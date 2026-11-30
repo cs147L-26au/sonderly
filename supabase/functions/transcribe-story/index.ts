@@ -16,6 +16,10 @@
 // Deploy with the platform's JWT check off (see supabase/config.toml), so the
 // secret-key call gets through. withSupabase still checks every caller.
 //
+// It never overwrites a transcript someone fixed by hand (transcript_edited_at
+// is set; see supabase/migrations/..._edit_transcripts.sql), even if they
+// saved it while this was still running.
+//
 // If transcription fails, the story is marked "failed" so the app can say a
 // transcript isn't available instead of "coming soon" forever. The exception
 // is re-transcribing a story that already has a transcript (to add segments,
@@ -41,7 +45,7 @@ export default {
       // 1. Find the story in the database
       const { data: story, error: storyError } = await ctx.supabaseAdmin
         .from("stories")
-        .select("id, audio_path, author_id, transcript_status, transcript_segments")
+        .select("id, audio_path, author_id, transcript_status, transcript_segments, transcript_edited_at")
         .eq("id", story_id)
         .maybeSingle();
 
@@ -60,8 +64,8 @@ export default {
         );
       }
 
-      // Already done, segments and all: don't pay to transcribe it again.
-      if (story.transcript_status === "ready" && story.transcript_segments) {
+      // Already done, segments and all, or fixed by hand: don't transcribe it again.
+      if ((story.transcript_status === "ready" && story.transcript_segments) || story.transcript_edited_at) {
         return Response.json({ success: true, story_id, skipped: true });
       }
       hadTranscript = story.transcript_status === "ready";
@@ -100,7 +104,8 @@ export default {
           transcript_segments: segments && segments.length > 0 ? segments : null,
           transcript_status: "ready",
         })
-        .eq("id", story_id);
+        .eq("id", story_id)
+        .is("transcript_edited_at", null); // fixed by hand meanwhile: keep theirs
 
       if (updateError) {
         throw new Error(`Could not save transcript: ${updateError.message}`);
@@ -114,7 +119,8 @@ export default {
         const { error: markError } = await ctx.supabaseAdmin
           .from("stories")
           .update({ transcript_status: "failed" })
-          .eq("id", storyId);
+          .eq("id", storyId)
+          .is("transcript_edited_at", null);
         if (markError) console.error("Could not mark story as failed:", markError.message);
       }
 
@@ -166,7 +172,7 @@ async function whisper(audio: Blob, fileName: string): Promise<WhisperResult> {
 async function transcribeComment(commentId: string, ctx: any): Promise<Response> {
   const { data: comment, error: commentError } = await ctx.supabaseAdmin
     .from("comments")
-    .select("id, kind, audio_path, author_id, transcript_status")
+    .select("id, kind, audio_path, author_id, transcript_status, transcript_edited_at")
     .eq("id", commentId)
     .maybeSingle();
 
@@ -182,8 +188,8 @@ async function transcribeComment(commentId: string, ctx: any): Promise<Response>
   if (comment.kind !== "voice" || !comment.audio_path) {
     return Response.json({ error: "Only voice comments have transcripts" }, { status: 400 });
   }
-  // Already done: don't pay to transcribe it again.
-  if (comment.transcript_status === "ready") {
+  // Already done, or fixed by hand: don't transcribe it again.
+  if (comment.transcript_status === "ready" || comment.transcript_edited_at) {
     return Response.json({ success: true, comment_id: commentId, skipped: true });
   }
 
@@ -200,7 +206,8 @@ async function transcribeComment(commentId: string, ctx: any): Promise<Response>
     const { error: updateError } = await ctx.supabaseAdmin
       .from("comments")
       .update({ transcript: String(result.text).trim(), transcript_status: "ready" })
-      .eq("id", commentId);
+      .eq("id", commentId)
+      .is("transcript_edited_at", null); // fixed by hand meanwhile: keep theirs
     if (updateError) {
       throw new Error(`Could not save transcript: ${updateError.message}`);
     }
@@ -211,7 +218,8 @@ async function transcribeComment(commentId: string, ctx: any): Promise<Response>
     const { error: markError } = await ctx.supabaseAdmin
       .from("comments")
       .update({ transcript_status: "failed" })
-      .eq("id", commentId);
+      .eq("id", commentId)
+      .is("transcript_edited_at", null);
     if (markError) console.error("Could not mark comment as failed:", markError.message);
 
     return Response.json(
