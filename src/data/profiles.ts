@@ -8,6 +8,8 @@ export type Profile = {
   bio: string | null;
   galaxy_name: string | null;
   galaxy_description: string | null;
+  /** When they finished or skipped the onboarding tour. Null = not seen yet. */
+  onboarded_at: string | null;
   created_at: string;
 };
 
@@ -43,6 +45,15 @@ export async function getMyProfile(userId: string): Promise<Profile | null> {
     .maybeSingle();
   if (error) throw new Error(`Couldn't load your profile: ${error.message}`);
   return data;
+}
+
+/** Records that this user finished or skipped the onboarding tour, so it doesn't show again. */
+export async function markOnboarded(userId: string): Promise<void> {
+  const { error } = await supabase
+    .from("profiles")
+    .update({ onboarded_at: new Date().toISOString() })
+    .eq("id", userId);
+  if (error) throw new Error(`Couldn't save that you finished the tour: ${error.message}`);
 }
 
 /** True if nobody has this username yet. Works before signing in (used by sign-up). */

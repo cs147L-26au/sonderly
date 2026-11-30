@@ -65,6 +65,7 @@ import { fonts, typography } from "../constants/typography";
 import { setSaved as saveStory } from "../data/reactions";
 import { getStoryDetail, updateStoryTranscript, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
+import { TourTarget } from "../lib/tour";
 
 const SKIP_SECONDS = 10;
 
@@ -307,16 +308,13 @@ function Player({ story }: { story: StoryDetail }) {
       </View>
 
       {/* Comment and save at the edges, transcript in the middle */}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          // Matches the space below the bar (times plus their gaps), so the
-          // bar's line sits midway between this row and the play button.
-          marginBottom: TIME_GAP + timeText.lineHeight + TIME_GAP,
-        }}
+      <TourTarget
+        id="story-actions"
+        // Matches the space below the bar (times plus their gaps), so the
+        // bar's line sits midway between this row and the play button.
+        style={{ marginBottom: TIME_GAP + timeText.lineHeight + TIME_GAP }}
       >
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         {/* Your own story: see the comments others left. Someone else's: reply to it. */}
         <RoundButton
           icon={CommentIcon}
@@ -345,6 +343,7 @@ function Player({ story }: { story: StoryDetail }) {
           onPress={toggleSaved}
         />
       </View>
+      </TourTarget>
 
       {/* Progress bar: tap to jump, or drag to scrub */}
       <ScrubBar
@@ -387,6 +386,7 @@ function Player({ story }: { story: StoryDetail }) {
           onPress={() => seek(elapsed - SKIP_SECONDS)}
         />
 
+        <TourTarget id="story-play">
         <MainButton
           label={status.playing ? "Pause story" : "Play story"}
           onPress={togglePlay}
@@ -398,6 +398,7 @@ function Player({ story }: { story: StoryDetail }) {
             <PlayIcon size={controlSize.mainIcon} color={colors.white} fill={colors.white} style={{ marginLeft: 3 }} />
           )}
         </MainButton>
+        </TourTarget>
 
         <SkipButton
           icon={SkipForwardIcon}

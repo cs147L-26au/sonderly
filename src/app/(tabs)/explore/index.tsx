@@ -12,6 +12,7 @@ import { fonts, typography } from "../../../constants/typography";
 import { galaxyDisplayName as displayName, getExploreGalaxies, type ExploreGalaxy } from "../../../data/profiles";
 import { useUserId } from "../../../lib/auth";
 import { layoutGalaxies, type GalaxyPlacement } from "../../../lib/exploreLayout";
+import { TourTarget } from "../../../lib/tour";
 
 const GALAXY_ART = require("../../../../assets/galaxy.png");
 const LABEL_WIDTH = 140;
@@ -52,6 +53,7 @@ export default function ExploreScreen() {
       <SkyBackground />
       <ScreenHeader title="Explore" />
 
+      <TourTarget id="explore-sky" style={{ flex: 1 }}>
       <View
         style={{ flex: 1 }}
         onLayout={(e) => {
@@ -87,6 +89,7 @@ export default function ExploreScreen() {
           </PanView>
         )}
       </View>
+      </TourTarget>
     </View>
   );
 }

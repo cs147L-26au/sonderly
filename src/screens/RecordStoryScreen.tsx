@@ -66,6 +66,7 @@ import { themeLabel, type Theme } from "../constants/themes";
 import { typography } from "../constants/typography";
 import { MAX_PHOTOS, postStory, type NewPhoto, type StoryPhoto } from "../data/stories";
 import { useUserId } from "../lib/auth";
+import { TourTarget } from "../lib/tour";
 
 /** Longest story, in seconds. About 5 MB, well under the 50 MB storage limit. */
 const MAX_RECORDING_SECONDS = 5 * 60;
@@ -369,13 +370,15 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
                 accessibilityHint="Only you can see these. They aren't shared with your story."
               />
             ) : panel === "photos" ? (
-              <PhotosBox
-                photos={photos}
-                onAdd={addPhotos}
-                onRemove={removePhoto}
-                onClose={() => togglePanel("photos")}
-                disabled={sending}
-              />
+              <TourTarget id="record-photos-box" style={{ flex: 1 }}>
+                <PhotosBox
+                  photos={photos}
+                  onAdd={addPhotos}
+                  onRemove={removePhoto}
+                  onClose={() => togglePanel("photos")}
+                  disabled={sending}
+                />
+              </TourTarget>
             ) : (
               <YourStar
                 photos={photos}
@@ -388,15 +391,17 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
             {/* Action row, in the same place as the reply page's */}
             {showTop && (
               <View style={{ flexDirection: "row", gap: spacing.sm }}>
-                <PillButton
-                  icon={UploadPhotoIcon}
-                  label="Photos"
-                  selected={panel === "photos"}
-                  badge={photos.length > 0}
-                  accessibilityLabel={photos.length > 0 ? `Photos, ${photos.length} added` : "Photos"}
-                  onPress={() => togglePanel("photos")}
-                  style={{ flex: 1, paddingHorizontal: 0 }}
-                />
+                <TourTarget id="record-photos" style={{ flex: 1 }}>
+                  <PillButton
+                    icon={UploadPhotoIcon}
+                    label="Photos"
+                    selected={panel === "photos"}
+                    badge={photos.length > 0}
+                    accessibilityLabel={photos.length > 0 ? `Photos, ${photos.length} added` : "Photos"}
+                    onPress={() => togglePanel("photos")}
+                    style={{ paddingHorizontal: 0 }}
+                  />
+                </TourTarget>
                 <PillButton
                   icon={NotesIcon}
                   label="Notes"
@@ -597,7 +602,9 @@ function PhotosBox({ photos, onAdd, onRemove, onClose, disabled }: PhotosBoxProp
       </ScrollView>
       {photos.length > 0 && (
         <View style={{ alignItems: "flex-end", paddingBottom: spacing.sm }}>
-          <DoneButton onPress={onClose} label="Done with photos" disabled={disabled} />
+          <TourTarget id="record-photos-done">
+            <DoneButton onPress={onClose} label="Done with photos" disabled={disabled} />
+          </TourTarget>
         </View>
       )}
     </PanelBox>

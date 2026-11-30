@@ -3,8 +3,10 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AuthBackButton } from "../../components/AuthBackButton";
 import { FormError } from "../../components/FormError";
 import { PrimaryButton } from "../../components/PrimaryButton";
+import { SkyBackground } from "../../components/SkyBackground";
 import { TextField } from "../../components/TextField";
 import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
@@ -70,7 +72,7 @@ export default function SignUpScreen() {
         <Text style={[typography.body, { color: colors.mutedText }]}>
           We sent a confirmation link to {email.trim()}. Open it, then come back and log in.
         </Text>
-        <Link href="/login" replace style={[typography.button, { color: colors.daffodil }]}>
+        <Link href="/login" replace style={[typography.button, { color: colors.blush }]}>
           Go to log in
         </Link>
       </SafeAreaView>
@@ -78,10 +80,20 @@ export default function SignUpScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.plum }}>
+    <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      <SkyBackground />
+      <AuthBackButton />
+      <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: spacing.md, gap: spacing.lg }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            padding: spacing.md,
+            // Room for the Back button in the top left.
+            paddingTop: spacing.xxl + spacing.md,
+            gap: spacing.lg,
+          }}
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ gap: spacing.xs }}>
@@ -167,16 +179,17 @@ export default function SignUpScreen() {
           {error && <FormError message={error} />}
 
           <View style={{ gap: spacing.md }}>
-            <PrimaryButton label="Create account" onPress={submit} disabled={!canSubmit} loading={loading} />
+            <PrimaryButton label="Create account" onPress={submit} disabled={!canSubmit} loading={loading} color={colors.blush} />
             <Text style={[typography.body, { textAlign: "center" }]}>
               Already have an account?{" "}
-              <Link href="/login" replace style={{ color: colors.daffodil, fontFamily: fonts.semiBold }}>
+              <Link href="/login" replace style={{ color: colors.blush, fontFamily: fonts.semiBold }}>
                 Log in
               </Link>
             </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }

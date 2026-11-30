@@ -3,8 +3,10 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AuthBackButton } from "../../components/AuthBackButton";
 import { FormError } from "../../components/FormError";
 import { PrimaryButton } from "../../components/PrimaryButton";
+import { SkyBackground } from "../../components/SkyBackground";
 import { TextField } from "../../components/TextField";
 import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
@@ -33,10 +35,20 @@ export default function LoginScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.plum }}>
+    <View style={{ flex: 1, backgroundColor: colors.plum }}>
+      <SkyBackground />
+      <AuthBackButton />
+      <SafeAreaView style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView
-          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: spacing.md, gap: spacing.lg }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            padding: spacing.md,
+            // Room for the Back button in the top left.
+            paddingTop: spacing.xxl + spacing.md,
+            gap: spacing.lg,
+          }}
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ gap: spacing.xs }}>
@@ -81,16 +93,17 @@ export default function LoginScreen() {
           {error && <FormError message={error} />}
 
           <View style={{ gap: spacing.md }}>
-            <PrimaryButton label="Log in" onPress={submit} disabled={!canSubmit} loading={loading} />
+            <PrimaryButton label="Log in" onPress={submit} disabled={!canSubmit} loading={loading} color={colors.blush} />
             <Text style={[typography.body, { textAlign: "center" }]}>
               New here?{" "}
-              <Link href="/signup" replace style={{ color: colors.daffodil, fontFamily: fonts.semiBold }}>
+              <Link href="/signup" replace style={{ color: colors.blush, fontFamily: fonts.semiBold }}>
                 Create an account
               </Link>
             </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
