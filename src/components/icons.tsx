@@ -35,6 +35,7 @@ export {
   Reply as ReplyIcon,
   Trash as TrashIcon,
   Compass as ExploreIcon,
+  Ellipsis as MoreIcon,
   FileText as TranscriptIcon,
   X as CloseIcon,
   Lock as LockIcon,
