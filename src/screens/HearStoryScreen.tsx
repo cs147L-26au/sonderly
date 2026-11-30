@@ -7,6 +7,10 @@
  * Save row, progress bar with elapsed and remaining time, and a pink Play
  * with skip back / forward 10 seconds.
  *
+ * On someone else's story, "Answer this prompt" under the prompt card opens
+ * the record page (src/screens/RecordStoryScreen.tsx) for the same question,
+ * in this tab's stack, so Back comes right back here.
+ *
  * Transcript swaps the star (and its photos) for the story's transcript, right
  * on the page; tap it again to bring the star back. Stories transcribed with
  * timings show it like song lyrics: one phrase per line, the line being said
@@ -39,6 +43,7 @@ import { ScrubBar } from "../components/ScrubBar";
 import {
   BackIcon,
   CommentIcon,
+  MicIcon,
   PauseIcon,
   PlayIcon,
   SaveIcon,
@@ -50,6 +55,7 @@ import {
   type LucideIcon,
 } from "../components/icons";
 import { Breadcrumbs } from "../components/Breadcrumbs";
+import { themeLabel } from "../constants/themes";
 import { SkyBackground } from "../components/SkyBackground";
 import { TranscriptText } from "../components/Transcript";
 import { TranscriptEditor } from "../components/TranscriptEditor";
@@ -97,6 +103,9 @@ export default function HearStoryScreen() {
       {/* Same header as Your Stories, with the poster's username as the title */}
       <ScreenHeader
         title={story ? `@${story.authorUsername}` : ""}
+        // The header says whose story; the breadcrumb says which ("Food story"),
+        // so it doesn't repeat the galaxy before it.
+        crumb={story ? `${themeLabel(story.theme)} story` : "Story"}
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
       />
 
@@ -109,7 +118,9 @@ export default function HearStoryScreen() {
         ) : (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl }}>
             {error || story === null ? (
-              <Text style={[typography.body, { textAlign: "center" }]}>{error ?? "This story isn't here anymore."}</Text>
+              <Text style={[typography.body, { textAlign: "center" }]}>
+                {error ?? "This story isn't here anymore."}
+              </Text>
             ) : (
               <ActivityIndicator color={colors.daffodil} />
             )}
@@ -139,6 +150,22 @@ function Player({ story }: { story: StoryDetail }) {
   const [editingTranscript, setEditingTranscript] = useState(false);
   // Your own story, once transcription has finished (or failed): you can fix it.
   const canEditTranscript = isMine && transcript.status !== "pending";
+  // A retired prompt doesn't take new stories, so only offer it for active ones.
+  const canAnswerPrompt = !isMine && story.promptActive;
+
+  // Record your own story for this story's prompt, without leaving this tab.
+  const answerPrompt = () => {
+    player.pause();
+    router.push({
+      pathname: inExplore ? "/explore/record" : "/record",
+      params: {
+        promptId: story.promptId,
+        theme: story.theme,
+        question: story.question,
+        inspiredBy: story.authorUsername,
+      },
+    });
+  };
   /** Where you're dragging the progress bar to, if you are. */
   const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
 
@@ -198,10 +225,35 @@ function Player({ story }: { story: StoryDetail }) {
             backgroundColor: CARD,
             borderRadius: radius.md,
             paddingHorizontal: spacing.md,
-            paddingVertical: spacing.lg,
+            paddingTop: spacing.lg,
+            // A little less below when the link sits at the bottom.
+            paddingBottom: canAnswerPrompt ? spacing.sm : spacing.lg,
           }}
         >
           <Text style={typography.body}>{story.question}</Text>
+          {/* Someone else's story: answer the same question with your own. */}
+          {canAnswerPrompt && (
+            <Pressable
+              onPress={answerPrompt}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Answer this prompt with your own story"
+              style={({ pressed }) => ({
+                alignSelf: "flex-end",
+                flexDirection: "row",
+                alignItems: "center",
+                gap: spacing.xxs,
+                paddingVertical: spacing.xxs,
+                marginTop: spacing.sm,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <MicIcon size={iconSize.sm - 4} color={colors.white} />
+              <Text style={[typography.caption, { color: colors.white, fontFamily: fonts.medium }]}>
+                Answer this prompt
+              </Text>
+            </Pressable>
+          )}
         </View>
 
         {showTranscript ? (
@@ -243,13 +295,13 @@ function Player({ story }: { story: StoryDetail }) {
             />
           </View>
         ) : (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          {story.photos.length > 0 ? (
-            <OrbitingPhotos photos={story.photos} playing={status.playing} />
-          ) : (
-            <StarIcon size={160} glow accessibilityElementsHidden importantForAccessibility="no" />
-          )}
-        </View>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            {story.photos.length > 0 ? (
+              <OrbitingPhotos photos={story.photos} playing={status.playing} />
+            ) : (
+              <StarIcon size={160} glow accessibilityElementsHidden importantForAccessibility="no" />
+            )}
+          </View>
         )}
       </View>
 
@@ -270,7 +322,10 @@ function Player({ story }: { story: StoryDetail }) {
           label={isMine ? "Comments on your story" : "Reply to this story"}
           onPress={() =>
             isMine
-              ? router.push({ pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]", params: { id: story.id } })
+              ? router.push({
+                  pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]",
+                  params: { id: story.id },
+                })
               : router.push({ pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]", params: { id: story.id } })
           }
         />

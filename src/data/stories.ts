@@ -94,8 +94,7 @@ export async function postStory(input: NewStory): Promise<Story> {
         author_id: input.authorId,
         prompt_id: input.promptId,
         audio_path: audioPath,
-        duration_seconds:
-          input.durationSeconds != null ? Math.round(input.durationSeconds) : null,
+        duration_seconds: input.durationSeconds != null ? Math.round(input.durationSeconds) : null,
       })
       .select()
       .single();
@@ -104,48 +103,37 @@ export async function postStory(input: NewStory): Promise<Story> {
 
     // 3. Upload photos (if any), then save them in order.
 
-
-
-
     if (photos.length > 0) {
-  const rows = [];
+      const rows = [];
 
-  for (const [i, photo] of photos.entries()) {
-    const { contentType, extension } = imageType(photo.mimeType);
-    const path = `${input.authorId}/${story.id}/${randomUUID()}.${extension}`;
+      for (const [i, photo] of photos.entries()) {
+        const { contentType, extension } = imageType(photo.mimeType);
+        const path = `${input.authorId}/${story.id}/${randomUUID()}.${extension}`;
 
-    await uploadFile(
-      PICTURES_BUCKET,
-      path,
-      photo.uri,
-      contentType
-    );
+        await uploadFile(PICTURES_BUCKET, path, photo.uri, contentType);
 
-    uploaded.push({
-      bucket: PICTURES_BUCKET,
-      path,
-    });
+        uploaded.push({
+          bucket: PICTURES_BUCKET,
+          path,
+        });
 
-    rows.push({
-      story_id: story.id,
-      storage_path: path,
-      position: i + 1,
-      width: photo.width ?? null,
-      height: photo.height ?? null,
-    });
-  }
+        rows.push({
+          story_id: story.id,
+          storage_path: path,
+          position: i + 1,
+          width: photo.width ?? null,
+          height: photo.height ?? null,
+        });
+      }
 
-  const { error: picturesError } =
-    await supabase.from("pictures").insert(rows);
+      const { error: picturesError } = await supabase.from("pictures").insert(rows);
 
-  if (picturesError) {
-    throw new Error(
-      `Couldn't save your photos: ${picturesError.message}`
-    );
-  }
-}
+      if (picturesError) {
+        throw new Error(`Couldn't save your photos: ${picturesError.message}`);
+      }
+    }
 
-return story as Story;
+    return story as Story;
   } catch (e) {
     await cleanUp(storyId, uploaded);
     throw e instanceof Error ? e : new Error(String(e));
@@ -225,6 +213,10 @@ export type StoryDetail = {
   authorUsername: string;
   theme: Theme;
   question: string;
+  /** The prompt it answers, so others can answer it too. */
+  promptId: string;
+  /** Whether that prompt still takes new stories (retired ones don't). */
+  promptActive: boolean;
   createdAt: string;
   durationSeconds: number | null;
   /** Temporary link to the recording (valid for an hour), or null if the file is missing. */
@@ -248,7 +240,7 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     .from("stories")
     .select(
       "id, author_id, audio_path, duration_seconds, transcript, transcript_segments, transcript_status, created_at," +
-        " prompt:prompts(theme, question), author:profiles!author_id(username)," +
+        " prompt:prompts(id, theme, question, is_active), author:profiles!author_id(username)," +
         " pictures(id, storage_path, caption, position, width, height)",
     )
     .eq("id", storyId)
@@ -264,7 +256,7 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     transcript_segments: unknown;
     transcript_status: TranscriptStatus;
     created_at: string;
-    prompt: { theme: Theme; question: string };
+    prompt: { id: string; theme: Theme; question: string; is_active: boolean };
     author: { username: string };
     pictures: Omit<Picture, "story_id" | "created_at">[];
   };
@@ -274,26 +266,14 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
   const [audio, photoLinks, hearts, myHeart, mySave] = await Promise.all([
     supabase.storage.from(AUDIO_BUCKET).createSignedUrl(story.audio_path, LINK_SECONDS),
     pictures.length > 0
-      ? supabase.storage.from(PICTURES_BUCKET).createSignedUrls(pictures.map((p) => p.storage_path), LINK_SECONDS)
+      ? supabase.storage.from(PICTURES_BUCKET).createSignedUrls(
+          pictures.map((p) => p.storage_path),
+          LINK_SECONDS,
+        )
       : Promise.resolve({ data: [], error: null }),
-    supabase
-      .from("story_reaction_counts")
-      .select("count")
-      .eq("story_id", storyId)
-      .eq("type", "heart")
-      .maybeSingle(),
-    supabase
-      .from("reactions")
-      .select("type")
-      .eq("story_id", storyId)
-      .eq("user_id", myId)
-      .maybeSingle(),
-    supabase
-      .from("saved_stories")
-      .select("story_id")
-      .eq("story_id", storyId)
-      .eq("user_id", myId)
-      .maybeSingle(),
+    supabase.from("story_reaction_counts").select("count").eq("story_id", storyId).eq("type", "heart").maybeSingle(),
+    supabase.from("reactions").select("type").eq("story_id", storyId).eq("user_id", myId).maybeSingle(),
+    supabase.from("saved_stories").select("story_id").eq("story_id", storyId).eq("user_id", myId).maybeSingle(),
   ]);
   // A missing file (audio or photo) shouldn't hide the rest of the story.
   const failed = [hearts, myHeart, mySave].find((r) => r.error);
@@ -307,6 +287,8 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     authorUsername: story.author.username,
     theme: story.prompt.theme,
     question: story.prompt.question,
+    promptId: story.prompt.id,
+    promptActive: story.prompt.is_active,
     createdAt: story.created_at,
     durationSeconds: story.duration_seconds,
     audioUrl: audio.data?.signedUrl ?? null,

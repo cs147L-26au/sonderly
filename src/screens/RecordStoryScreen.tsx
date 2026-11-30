@@ -29,7 +29,20 @@
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Animated, Easing, Image, Keyboard, KeyboardAvoidingView, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
+import {
+  Alert,
+  Animated,
+  Easing,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 import { PillButton } from "../components/ControlButtons";
 import { IconButton } from "../components/IconButton";
@@ -84,7 +97,13 @@ type Panel = "photos" | "notes";
 
 export default function RecordStoryScreen() {
   const router = useRouter();
-  const { promptId, theme, question } = useLocalSearchParams<{ promptId: string; theme: Theme; question: string }>();
+  const { promptId, theme, question, inspiredBy } = useLocalSearchParams<{
+    promptId: string;
+    theme: Theme;
+    question: string;
+    /** Set when opened from someone's story: whose story the prompt came from. */
+    inspiredBy?: string;
+  }>();
 
   if (!promptId || !question) {
     return (
@@ -107,6 +126,7 @@ export default function RecordStoryScreen() {
         promptId={promptId}
         theme={theme}
         question={question}
+        inspiredBy={inspiredBy}
         onCancel={() => router.back()}
         onShared={() => {
           // Back to a fresh prompt page underneath, then over to your sky.
@@ -122,11 +142,12 @@ type ComposerProps = {
   promptId: string;
   theme: Theme;
   question: string;
+  inspiredBy?: string;
   onCancel: () => void;
   onShared: () => void;
 };
 
-function Composer({ promptId, theme, question, onCancel, onShared }: ComposerProps) {
+function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }: ComposerProps) {
   const userId = useUserId();
   const [photos, setPhotos] = useState<NewPhoto[]>([]);
   const [notes, setNotes] = useState("");
@@ -291,15 +312,18 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
   const showPrompt = !panelExpanded;
   const showTop = !keyboardOpen && !panelExpanded;
   const sendButton = (
-    <SendButton canSend={canSend} sending={sending} onPress={confirmShare} label="Share story" sendingLabel="Sharing story" />
+    <SendButton
+      canSend={canSend}
+      sending={sending}
+      onPress={confirmShare}
+      label="Share story"
+      sendingLabel="Sharing story"
+    />
   );
 
   return (
     <>
-      <ScreenHeader
-        title="Your story"
-        left={<IconButton icon={BackIcon} label="Back" onPress={leave} />}
-      />
+      <ScreenHeader title="Your story" left={<IconButton icon={BackIcon} label="Back" onPress={leave} />} />
 
       <View style={{ flex: 1 }}>
         <SkyBackground />
@@ -308,12 +332,23 @@ function Composer({ promptId, theme, question, onCancel, onShared }: ComposerPro
 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View
-            style={{ flex: 1, paddingTop: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: spacing.md }}
+            style={{
+              flex: 1,
+              paddingTop: spacing.md,
+              paddingHorizontal: spacing.lg,
+              paddingBottom: spacing.md,
+              gap: spacing.md,
+            }}
           >
             {/* What you're answering. Stays above Notes; only expanding Notes covers it. */}
             {showPrompt && (
-              <View style={{ backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, gap: spacing.xxs }}>
-                <Text style={typography.caption}>Your prompt · {themeLabel(theme)}</Text>
+              <View
+                style={{ backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, gap: spacing.xxs }}
+              >
+                <Text style={typography.caption}>
+                  Your prompt · {themeLabel(theme)}
+                  {inspiredBy ? ` · from @${inspiredBy}'s story` : ""}
+                </Text>
                 <Text style={typography.body} numberOfLines={4}>
                   {question}
                 </Text>
@@ -442,11 +477,7 @@ function YourStar({ photos, active, recordedSeconds }: YourStarProps) {
       onLayout={(e) => setSide(Math.min(e.nativeEvent.layout.width, e.nativeEvent.layout.height))}
     >
       {orbiting.length > 0 ? (
-        <OrbitingPhotos
-          photos={orbiting}
-          playing={active}
-          starScale={grow}
-        />
+        <OrbitingPhotos photos={orbiting} playing={active} starScale={grow} />
       ) : (
         side > 0 && <GrowingStar grow={grow} drawSize={Math.min(STAR_MAX_SIZE, side)} />
       )}
@@ -487,8 +518,22 @@ function PhotosBox({ photos, onAdd, onRemove, onClose, disabled }: PhotosBoxProp
     // the X goes away and a Done button appears bottom right, where the app's
     // other confirm buttons are (e.g. Share), so it's clear your photos are kept.
     <PanelBox title="Photos" onClose={onClose} hideClose={photos.length > 0} style={{ flex: 1 }}>
-      {/* Fills the star's space, like Notes; the photos sit in the middle of it. */}
-      <View style={{ flex: 1, justifyContent: "center", gap: spacing.md, paddingBottom: spacing.xl }}>
+      {/* Fills the star's space, like Notes; the photos sit in the middle of it.
+          A ScrollView so that when there's less room (a longer prompt card, a
+          small phone), the photos scroll under the title instead of being
+          pushed up over it. */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: "center",
+          gap: spacing.md,
+          // Room for each photo's remove button, which pokes out above it.
+          paddingTop: spacing.sm,
+          paddingBottom: spacing.xl,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={{ flexDirection: "row", justifyContent: "center", gap: spacing.sm }}>
           {photos.map((p, i) => (
             <View key={p.uri}>
@@ -547,7 +592,7 @@ function PhotosBox({ photos, onAdd, onRemove, onClose, disabled }: PhotosBoxProp
         <Text style={[typography.caption, { textAlign: "center" }]}>
           Optional. Up to {MAX_PHOTOS} photos, shown around your star.
         </Text>
-      </View>
+      </ScrollView>
       {photos.length > 0 && (
         <View style={{ alignItems: "flex-end", paddingBottom: spacing.sm }}>
           <DoneButton onPress={onClose} label="Done with photos" disabled={disabled} />
