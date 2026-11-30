@@ -11,6 +11,7 @@ import { iconSize, minTouchTarget, radius, spacing } from "../../../constants/sp
 import { THEMES, type Theme } from "../../../constants/themes";
 import { typography } from "../../../constants/typography";
 import { getRandomPrompt, type Prompt } from "../../../data/prompts";
+import { TourTarget } from "../../../lib/tour";
 
 const COLUMNS = 3;
 const REFRESH_SIZE = 36;
@@ -83,7 +84,8 @@ export default function ShareScreen() {
         </Text>
 
         <Text style={[typography.body, { marginTop: spacing.lg }]}>Pick a topic</Text>
-        <View style={{ marginTop: spacing.sm, gap: spacing.sm }} accessibilityRole="radiogroup">
+        <TourTarget id="share-topics" style={{ marginTop: spacing.sm }}>
+        <View style={{ gap: spacing.sm }} accessibilityRole="radiogroup">
           {rows.map((row, i) => (
             <View key={i} style={{ flexDirection: "row", gap: spacing.sm }}>
               {row.map((t) => (
@@ -92,11 +94,12 @@ export default function ShareScreen() {
             </View>
           ))}
         </View>
+        </TourTarget>
 
         <Text style={[typography.body, { marginTop: spacing.lg }]}>Your prompt is:</Text>
+        <TourTarget id="share-prompt" style={{ marginTop: spacing.sm }}>
         <View
           style={{
-            marginTop: spacing.sm,
             minHeight: 120,
             justifyContent: "center",
             backgroundColor: colors.card,
@@ -144,10 +147,11 @@ export default function ShareScreen() {
             <RefreshIcon size={iconSize.sm} color={colors.white} />
           </Pressable>
         </View>
+        </TourTarget>
 
         {/* Only once there's a prompt to answer. */}
         {prompt && !error && (
-          <View style={{ marginTop: spacing.lg }}>
+          <TourTarget id="share-continue" style={{ marginTop: spacing.lg }}>
             <PrimaryButton
               label="Continue"
               color={colors.blush}
@@ -159,7 +163,7 @@ export default function ShareScreen() {
                 })
               }
             />
-          </View>
+          </TourTarget>
         )}
       </ScrollView>
     </View>

@@ -4,6 +4,7 @@ import { Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CreateStoryIcon, ExploreIcon, HomeIcon } from "../../components/icons";
+import { TourProvider, TourTarget } from "../../lib/tour";
 import { colors } from "../../constants/colors";
 import { iconSize, spacing } from "../../constants/spacing";
 import { fonts } from "../../constants/typography";
@@ -31,10 +32,14 @@ const DEFAULT_BAR_HEIGHT = 49;
  *   explore/  index, galaxy/[id], story/[id], reply/[id], comments/[id], thread/[id], record
  * Put any new screen inside the tab it's opened from, not at the top level,
  * or it will cover the tab bar.
+ *
+ * TourProvider draws the onboarding tour (src/lib/tour.tsx) over all of this,
+ * tab bar included, the first time someone logs in.
  */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   return (
+    <TourProvider>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -69,6 +74,11 @@ export default function TabsLayout() {
           tabBarLabel: "Add",
           tabBarAccessibilityLabel: "Share a story",
           tabBarIcon: ({ color }) => <CreateStoryIcon size={iconSize.lg} color={color} />,
+          tabBarButton: (props) => (
+            <TourTarget id="tab-share" style={{ flex: 1 }}>
+              <CenteredTabButton {...props} />
+            </TourTarget>
+          ),
         }}
       />
       <Tabs.Screen
@@ -77,9 +87,15 @@ export default function TabsLayout() {
           title: "Explore",
           tabBarAccessibilityLabel: "Explore",
           tabBarIcon: ({ color }) => <ExploreIcon size={iconSize.lg} color={color} />,
+          tabBarButton: (props) => (
+            <TourTarget id="tab-explore" style={{ flex: 1 }}>
+              <CenteredTabButton {...props} />
+            </TourTarget>
+          ),
         }}
       />
     </Tabs>
+    </TourProvider>
   );
 }
 
@@ -90,7 +106,7 @@ export default function TabsLayout() {
 // href, pressOpacity and hoverEffect only matter on web; ref isn't needed.
 function CenteredTabButton({ style, children, href, pressOpacity, hoverEffect, ref, ...rest }: BottomTabBarButtonProps) {
   return (
-    <Pressable {...rest} style={[style, { justifyContent: "center" }]}>
+    <Pressable {...rest} style={[style, { flex: 1, justifyContent: "center" }]}>
       {children}
     </Pressable>
   );

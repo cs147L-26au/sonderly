@@ -31,6 +31,7 @@ import { controlSize, MainButton, RoundButton, RoundButtonSpacer } from "./Contr
 import { CheckIcon, LockIcon, MicIcon, PauseIcon, PlayIcon, StopRecordingIcon, TrashIcon } from "./icons";
 import { ScrubBar } from "./ScrubBar";
 import { PANEL_CONTENT_PADDING, PanelBox, ScrollIndicator } from "./Transcript";
+import { TourTarget } from "../lib/tour";
 
 /**
  * Space between the record button and the buttons beside it. Tighter than the
@@ -202,6 +203,8 @@ export function SendButton({
 
   return (
     <Animated.View style={{ opacity: pop, transform: [{ scale: pop }] }}>
+      {/* Pointed at by the recording tour (src/lib/tour.tsx) */}
+      <TourTarget id="record-send">
       <RoundButton
         icon={CheckIcon}
         label={sending ? sendingLabel : label}
@@ -211,6 +214,7 @@ export function SendButton({
         backgroundColor={ready ? colors.daffodil : colors.card}
         color={ready ? colors.plum : colors.white}
       />
+      </TourTarget>
     </Animated.View>
   );
 }
@@ -281,7 +285,9 @@ export function RecorderControls({
     <ControlsLayout
       right={
         isRecording ? (
-          <RoundButton icon={StopRecordingIcon} label="Finish recording" onPress={onFinish} disabled={disabled} />
+          <TourTarget id="record-finish">
+            <RoundButton icon={StopRecordingIcon} label="Finish recording" onPress={onFinish} disabled={disabled} />
+          </TourTarget>
         ) : undefined
       }
       // Before recording, an empty status line keeps its space, so the buttons
@@ -309,6 +315,7 @@ export function RecorderControls({
         )
       }
       main={
+        <TourTarget id="record-main">
         <MainButton
           label={!isRecording ? "Start recording" : isPaused ? "Resume recording" : "Pause recording"}
           onPress={!isRecording ? onStart : isPaused ? onResume : onPause}
@@ -320,6 +327,7 @@ export function RecorderControls({
             <MicIcon size={controlSize.mainIcon} color={colors.white} />
           )}
         </MainButton>
+        </TourTarget>
       }
     />
   );

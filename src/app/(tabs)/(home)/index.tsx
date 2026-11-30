@@ -14,6 +14,7 @@ import { logOut } from "../../../data/auth";
 import { getUnreadCommentCounts } from "../../../data/notifications";
 import { getSkyStories, type SkyStory } from "../../../data/stories";
 import { useUserId } from "../../../lib/auth";
+import { TourTarget } from "../../../lib/tour";
 
 /** Your Stories (Journey A step 2): each of the user's stories is a star. */
 export default function YourStoriesScreen() {
@@ -47,7 +48,7 @@ export default function YourStoriesScreen() {
       <ScreenHeader
         title="Your Stories"
         left={
-          <View>
+          <TourTarget id="home-bell">
             <IconButton
               icon={NotificationIcon}
               label={hasUnread ? "Notifications, new comments or replies" : "Notifications"}
@@ -70,12 +71,16 @@ export default function YourStoriesScreen() {
                 }}
               />
             )}
-          </View>
+          </TourTarget>
         }
-        right={<IconButton icon={SaveIcon} label="Saved stories" onPress={() => router.push("/saved")} />}
+        right={
+          <TourTarget id="home-saved">
+            <IconButton icon={SaveIcon} label="Saved stories" onPress={() => router.push("/saved")} />
+          </TourTarget>
+        }
       />
 
-      <View style={{ flex: 1 }}>
+      <TourTarget id="home-sky" style={{ flex: 1 }}>
         {error ? (
           <Message text={error} />
         ) : stories === null ? (
@@ -102,7 +107,7 @@ export default function YourStoriesScreen() {
         >
           <Text style={[typography.button, { color: colors.blush }]}>Log out</Text>
         </Pressable>
-      </View>
+      </TourTarget>
     </View>
   );
 }

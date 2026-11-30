@@ -12,6 +12,7 @@ import { colors } from "../../../../constants/colors";
 import { spacing } from "../../../../constants/spacing";
 import { typography } from "../../../../constants/typography";
 import { galaxyDisplayName, getGalaxy, type Galaxy } from "../../../../data/profiles";
+import { TourTarget } from "../../../../lib/tour";
 
 /** A person's Galaxy, opened by tapping their galaxy on Explore. Their stories are stars. */
 export default function GalaxyScreen() {
@@ -64,12 +65,14 @@ export default function GalaxyScreen() {
                 {description}
               </Text>
             ) : null}
-            <StorySky
-              personId={galaxy.profile.id}
-              stories={galaxy.stories}
-              storyRoute="/explore/story/[id]"
-              emptyText="No stories here yet."
-            />
+            <TourTarget id="galaxy-sky" style={{ flex: 1 }}>
+              <StorySky
+                personId={galaxy.profile.id}
+                stories={galaxy.stories}
+                storyRoute="/explore/story/[id]"
+                emptyText="No stories here yet."
+              />
+            </TourTarget>
           </>
         )}
       </View>
