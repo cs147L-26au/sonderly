@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Alert, Platform, Pressable, Text, View } from "react-native";
 
 import { SkyTopicFilter, topicsParam, useSkyTopics } from "../../../components/FilterChips";
 import { IconButton } from "../../../components/IconButton";
@@ -15,12 +15,15 @@ import { logOut } from "../../../data/auth";
 import { getUnreadCommentCounts } from "../../../data/notifications";
 import { getSkyStories, type SkyStory } from "../../../data/stories";
 import { useUserId } from "../../../lib/auth";
-import { TourTarget } from "../../../lib/tour";
+import { TourTarget, useTour, useTourDataVersion, type TourName } from "../../../lib/tour";
 
 /** Your Stories (Journey A step 2): each of the user's stories is a star. */
 export default function YourStoriesScreen() {
   const router = useRouter();
   const userId = useUserId();
+  const { startTour } = useTour();
+  // Changes when the tour adds @sonderly's comment, so the bell's dot appears.
+  const tourData = useTourDataVersion();
   const [stories, setStories] = useState<SkyStory[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Unread comments per story, for the red badges on the stars. */
@@ -40,7 +43,7 @@ export default function YourStoriesScreen() {
       getUnreadCommentCounts(userId)
         .then(setUnread)
         .catch((e: Error) => console.warn(e.message));
-    }, [userId]),
+    }, [userId, tourData]),
   );
 
   return (
@@ -109,15 +112,33 @@ export default function YourStoriesScreen() {
           </>
         )}
 
-        {/* TEMPORARY for testing: remove once there's a settings screen */}
-        <Pressable
-          onPress={() => logOut().catch((e: Error) => setError(e.message))}
-          accessibilityRole="button"
-          hitSlop={12}
-          style={{ position: "absolute", bottom: spacing.md, alignSelf: "center" }}
+        {/* Replay tour and Log out live here until there's a settings screen. */}
+        <View
+          style={{
+            position: "absolute",
+            bottom: spacing.md,
+            alignSelf: "center",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.lg,
+          }}
         >
-          <Text style={[typography.button, { color: colors.blush }]}>Log out</Text>
-        </Pressable>
+          <Pressable
+            onPress={() => chooseTour(startTour, (path) => router.navigate(path))}
+            accessibilityRole="button"
+            accessibilityHint="Shows the guided tour again"
+            hitSlop={12}
+          >
+            <Text style={[typography.button, { color: colors.blush }]}>Replay tour</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => logOut().catch((e: Error) => setError(e.message))}
+            accessibilityRole="button"
+            hitSlop={12}
+          >
+            <Text style={[typography.button, { color: colors.blush }]}>Log out</Text>
+          </Pressable>
+        </View>
       </TourTarget>
     </View>
   );
@@ -129,4 +150,34 @@ function Message({ text }: { text: string }) {
       <Text style={[typography.body, { textAlign: "center" }]}>{text}</Text>
     </View>
   );
+}
+
+const TOUR_CHOICES: { label: string; tour: TourName; startAt?: "/share" }[] = [
+  { label: "Part 1: Getting around", tour: "basics" },
+  { label: "Part 2: Sharing a story", tour: "recording", startAt: "/share" },
+  { label: "Part 3: Replies", tour: "replies" },
+];
+
+/** Asks which part of the tour to replay, then starts it (Part 2 starts on the Share tab). */
+function chooseTour(startTour: (tour: TourName) => void, go: (path: "/share") => void) {
+  const start = (i: number) => {
+    const choice = TOUR_CHOICES[i];
+    if (!choice) return;
+    if (choice.startAt) go(choice.startAt);
+    startTour(choice.tour);
+  };
+  if (Platform.OS === "ios") {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: "Replay tour", options: [...TOUR_CHOICES.map((c) => c.label), "Cancel"], cancelButtonIndex: TOUR_CHOICES.length },
+      start,
+    );
+  } else {
+    // Android alerts fit 3 buttons, so no Cancel: tapping outside closes it.
+    Alert.alert(
+      "Replay tour",
+      undefined,
+      TOUR_CHOICES.map((c, i) => ({ text: c.label, onPress: () => start(i) })),
+      { cancelable: true },
+    );
+  }
 }

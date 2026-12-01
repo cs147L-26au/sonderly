@@ -123,3 +123,17 @@ export async function updateCommentTranscript(commentId: string, transcript: str
   if (!data) throw new Error("You can only fix the transcripts of your own voice messages.");
   return data.transcript as string;
 }
+
+/**
+ * Onboarding Part 3: asks @sonderly to leave a friendly first comment on
+ * your newest story ("Wow, that's interesting! Can you tell me more?"), so
+ * you can see how replies work. Only happens once per person, and does
+ * nothing until the @sonderly account exists
+ * (supabase/migrations/20261201130000_welcome_reply.sql).
+ */
+export async function requestWelcomeReply(): Promise<string | null> {
+  const { data, error } = await supabase.rpc("welcome_reply");
+  if (error) throw new Error(`Couldn't get your first reply: ${error.message}`);
+  // The comment's id, or null if @sonderly isn't set up (or you have no story).
+  return (data as string | null) ?? null;
+}
