@@ -12,7 +12,7 @@ import { colors } from "../../constants/colors";
 import { spacing } from "../../constants/spacing";
 import { fonts, typography } from "../../constants/typography";
 import { emailProblem, MIN_PASSWORD_LENGTH, passwordProblem, signUp } from "../../data/auth";
-import { usernameProblem } from "../../data/profiles";
+import { MAX_USERNAME_LENGTH, usernameProblem } from "../../data/profiles";
 
 const VALID_MESSAGE = "Looks great!";
 
@@ -119,8 +119,12 @@ export default function SignUpScreen() {
               autoCorrect={false}
               autoComplete="username-new"
               textContentType="username"
-              maxLength={20}
-              message={usernameValid ? VALID_MESSAGE : usernameIssue ?? "3–20 characters: lowercase letters, numbers, _ and ."}
+              maxLength={MAX_USERNAME_LENGTH}
+              message={
+                usernameValid
+                  ? VALID_MESSAGE
+                  : (usernameIssue ?? `3–${MAX_USERNAME_LENGTH} characters: lowercase letters, numbers, _ and .`)
+              }
               error={!!usernameIssue}
               valid={usernameValid}
             />

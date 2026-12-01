@@ -14,8 +14,17 @@ export type Profile = {
   created_at: string;
 };
 
-/** Same rule as the database: 3–20 lowercase letters, numbers, _ or . */
-export const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/;
+/**
+ * Longest new username. 12 average letters fit the 32pt page title at full
+ * size on every common iPhone (even the SE and mini), so names don't end in
+ * "...". Unusually wide names (lots of m's and w's) shrink slightly to fit
+ * instead (see ScreenHeader). Accounts made before this rule keep their
+ * longer names (up to 20).
+ */
+export const MAX_USERNAME_LENGTH = 12;
+
+/** Same rule as the database for new usernames: 3–12 lowercase letters, numbers, _ or . */
+export const USERNAME_PATTERN = new RegExp(`^[a-z0-9_.]{3,${MAX_USERNAME_LENGTH}}$`);
 
 /** Returns a message explaining what's wrong with a username, or null if it's fine. */
 export function usernameProblem(username: string): string | null {
@@ -30,9 +39,9 @@ export function usernameProblem(username: string): string | null {
     const needed = 3 - username.length;
     return `Add ${needed} more ${needed === 1 ? "character" : "characters"} (usernames need at least 3).`;
   }
-  if (username.length > 20) {
-    const extra = username.length - 20;
-    return `Remove ${extra} ${extra === 1 ? "character" : "characters"} (usernames can have at most 20).`;
+  if (username.length > MAX_USERNAME_LENGTH) {
+    const extra = username.length - MAX_USERNAME_LENGTH;
+    return `Remove ${extra} ${extra === 1 ? "character" : "characters"} (usernames can have at most ${MAX_USERNAME_LENGTH}).`;
   }
   return null;
 }
