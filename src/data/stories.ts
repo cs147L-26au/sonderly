@@ -261,6 +261,8 @@ export type StoryPhoto = {
   caption: string | null;
   width: number | null;
   height: number | null;
+  /** Where the file is in Storage. Set on photos loaded from a posted story (used when editing). */
+  storagePath?: string;
 };
 
 /** Everything the story page needs, from the listener's point of view. */
@@ -364,7 +366,9 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     audioUrl: audio.data?.signedUrl ?? null,
     photos: pictures.flatMap((p, i) => {
       const url = photoLinks.data?.[i]?.signedUrl;
-      return url ? [{ id: p.id, url, caption: p.caption, width: p.width, height: p.height }] : [];
+      return url
+        ? [{ id: p.id, url, caption: p.caption, width: p.width, height: p.height, storagePath: p.storage_path }]
+        : [];
     }),
     transcript: story.transcript,
     transcriptSegments: parseSegments(story.transcript_segments),
@@ -452,4 +456,92 @@ export async function deleteStory(storyId: string): Promise<void> {
       : Promise.resolve({ error: null }),
   ]);
   for (const r of results) if (r.error) console.warn(`Story ${storyId} deleted, but a file wasn't:`, r.error.message);
+}
+
+/** One photo in the edited list: one already on the story, or a new one picked on the phone. */
+export type EditedPhoto = { kind: "existing"; photo: StoryPhoto } | { kind: "new"; photo: NewPhoto };
+
+/**
+ * Replaces a story's photos with `photos`, in that order (0 to 3). Existing
+ * photos left out are deleted, new ones are uploaded. If something fails
+ * partway, the story keeps its old photos.
+ */
+export async function updateStoryPhotos(
+  storyId: string,
+  authorId: string,
+  before: StoryPhoto[],
+  photos: EditedPhoto[],
+): Promise<void> {
+  if (photos.length > MAX_PHOTOS) throw new Error(`A story can have at most ${MAX_PHOTOS} photos.`);
+
+  // 1. Upload the new photos first, so nothing changes if an upload fails.
+  const uploaded: string[] = [];
+  const rows: {
+    story_id: string;
+    storage_path: string;
+    caption: string | null;
+    position: number;
+    width: number | null;
+    height: number | null;
+  }[] = [];
+  try {
+    for (const [i, item] of photos.entries()) {
+      if (item.kind === "existing") {
+        if (!item.photo.storagePath) throw new Error("This photo can't be kept. Try reopening the story.");
+        rows.push({
+          story_id: storyId,
+          storage_path: item.photo.storagePath,
+          caption: item.photo.caption,
+          position: i + 1,
+          width: item.photo.width,
+          height: item.photo.height,
+        });
+      } else {
+        const { contentType, extension } = imageType(item.photo.mimeType);
+        const path = `${authorId}/${storyId}/${randomUUID()}.${extension}`;
+        await uploadFile(PICTURES_BUCKET, path, item.photo.uri, contentType);
+        uploaded.push(path);
+        rows.push({
+          story_id: storyId,
+          storage_path: path,
+          caption: null,
+          position: i + 1,
+          width: item.photo.width ?? null,
+          height: item.photo.height ?? null,
+        });
+      }
+    }
+  } catch (e) {
+    if (uploaded.length > 0) await supabase.storage.from(PICTURES_BUCKET).remove(uploaded);
+    throw e instanceof Error ? e : new Error(String(e));
+  }
+
+  // 2. Swap the rows: positions must be unique, so clear them and add the new list.
+  const { error: deleteError } = await supabase.from("pictures").delete().eq("story_id", storyId);
+  if (deleteError) {
+    if (uploaded.length > 0) await supabase.storage.from(PICTURES_BUCKET).remove(uploaded);
+    throw new Error(`Couldn't update your photos: ${deleteError.message}`);
+  }
+  if (rows.length > 0) {
+    const { error: insertError } = await supabase.from("pictures").insert(rows);
+    if (insertError) {
+      // Put the old photos back so the story isn't left without them.
+      const old = before.flatMap((p, i) =>
+        p.storagePath
+          ? [{ story_id: storyId, storage_path: p.storagePath, caption: p.caption, position: i + 1, width: p.width, height: p.height }]
+          : [],
+      );
+      if (old.length > 0) await supabase.from("pictures").insert(old);
+      if (uploaded.length > 0) await supabase.storage.from(PICTURES_BUCKET).remove(uploaded);
+      throw new Error(`Couldn't update your photos: ${insertError.message}`);
+    }
+  }
+
+  // 3. Remove the files of photos that were taken off. Leftovers are only a warning.
+  const kept = new Set(rows.map((r) => r.storage_path));
+  const removed = before.flatMap((p) => (p.storagePath && !kept.has(p.storagePath) ? [p.storagePath] : []));
+  if (removed.length > 0) {
+    const { error } = await supabase.storage.from(PICTURES_BUCKET).remove(removed);
+    if (error) console.warn(`Photos removed from story ${storyId}, but a file wasn't:`, error.message);
+  }
 }
