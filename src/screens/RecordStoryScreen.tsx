@@ -25,7 +25,8 @@
  *   can't post an unfinished story.
  * - Your star isn't there until you start recording. It appears small and
  *   grows a little every 30 seconds, reaching the usual star size at 1:30
- *   (see starSizeAt). Longer stories keep growing until 2:00.
+ *   (see src/lib/starSize.ts). Longer stories keep growing until 2:00. The
+ *   star in your sky is the size it reached.
  * - Every 30 seconds of recording, a short encouraging message fades in under
  *   the star (src/data/recordingMessages.ts), all the way to the end. None
  *   while Photos or Notes covers the star, or while the tour is showing tips.
@@ -79,31 +80,21 @@ import { pickRecordingMessage } from "../data/recordingMessages";
 import { MAX_PHOTOS, postStory, type NewPhoto, type NewStoryPrompt, type StoryPhoto } from "../data/stories";
 import { useUserId } from "../lib/auth";
 import { TourTarget, useTouring } from "../lib/tour";
+import { GROW_EVERY_SECONDS, MAX_STAR_SCALE, starScaleAt } from "../lib/starSize";
 import { useReduceMotion } from "../lib/useReduceMotion";
 
 /** Longest story, in seconds. About 5 MB, well under the 50 MB storage limit. */
 const MAX_RECORDING_SECONDS = 5 * 60;
 /** The usual star size (no photos), same as on the story page. */
 const STAR_SIZE = 160;
-/** The star grows one step every this many seconds of recording. */
-const GROW_EVERY_SECONDS = 30;
-/** Size when recording starts, and how much each step adds: 40, 80, 120, 160 at 1:30. */
-const STAR_START_SIZE = 40;
-const STAR_GROW_STEP = 40;
 /**
- * Biggest it gets (200, at 2:00), so long stories still fit on the page.
- * The same with or without photos, so adding photos never shrinks it; any
- * bigger and it would run into the orbiting photos.
+ * Biggest it gets (200, at 2:00; see src/lib/starSize.ts), so long stories
+ * still fit on the page. The same with or without photos, so adding photos
+ * never shrinks it; any bigger and it would run into the orbiting photos.
  */
-const STAR_MAX_SIZE = STAR_SIZE * 1.25;
+const STAR_MAX_SIZE = STAR_SIZE * MAX_STAR_SCALE;
 /** How long each growth step takes to ease in. Slow on purpose. */
 const GROW_ANIMATION_MS = 4000;
-
-/** How big the star is after this many seconds of recording. */
-function starSizeAt(seconds: number) {
-  const steps = Math.floor(seconds / GROW_EVERY_SECONDS);
-  return Math.min(STAR_START_SIZE + steps * STAR_GROW_STEP, STAR_MAX_SIZE);
-}
 const PHOTO_TILE_SIZE = 88;
 
 /** A message appears every this many seconds of recording (as the star grows). */
@@ -594,23 +585,23 @@ type YourStarProps = {
 /**
  * Your star, with the photos you've picked orbiting it. It isn't there
  * before you record; then it starts small and slowly grows with your
- * recording (starSizeAt). With photos, it breathes while you record or play
+ * recording (starScaleAt). With photos, it breathes while you record or play
  * your recording back.
  */
 function YourStar({ photos, active, recordedSeconds }: YourStarProps) {
   const [side, setSide] = useState(0);
-  const size = recordedSeconds === null ? 0 : starSizeAt(recordedSeconds);
+  const scale = recordedSeconds === null ? 0 : starScaleAt(recordedSeconds);
   // The star's size compared with the usual one (1 = STAR_SIZE), animated.
   const grow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(grow, {
-      toValue: size / STAR_SIZE,
+      toValue: scale,
       // Disappearing (Record again) is quick; growing is slow.
-      duration: size === 0 ? 300 : GROW_ANIMATION_MS,
+      duration: scale === 0 ? 300 : GROW_ANIMATION_MS,
       easing: Easing.inOut(Easing.sin),
       useNativeDriver: true,
     }).start();
-  }, [size, grow]);
+  }, [scale, grow]);
 
   const orbiting: StoryPhoto[] = photos.map((p) => ({
     id: p.uri,
