@@ -4,6 +4,9 @@ import { supabase } from "../lib/supabase";
 // reported person never sees who reported them. The team reviews them in the
 // Supabase dashboard (reports_to_review). A story you report is hidden from
 // you right away (see supabase/migrations/20261201170000_reports.sql).
+// Once 3 different people have reported someone, everything they post is
+// hidden from everyone else, though it all still looks normal to them
+// (supabase/migrations/20261201180000_hide_reported_users.sql).
 
 export type ReportReason =
   | "bullying"
