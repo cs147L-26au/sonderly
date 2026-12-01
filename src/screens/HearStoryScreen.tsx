@@ -44,11 +44,13 @@ import { ActivityIndicator, LayoutAnimation, Pressable, Text, View } from "react
 
 import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from "../components/ControlButtons";
 import { useDialog } from "../components/Dialog";
+import { EditPhotosSheet } from "../components/EditPhotosSheet";
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import { ReportModal } from "../components/ReportModal";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { ScrubBar } from "../components/ScrubBar";
+import { StoryMenu } from "../components/StoryMenu";
 import {
   BackIcon,
   MoreIcon,
@@ -62,6 +64,7 @@ import {
   SkipForwardIcon,
   StarIcon,
   TranscriptIcon,
+  TrashIcon,
   WriteIcon,
   type LucideIcon,
 } from "../components/icons";
@@ -134,11 +137,15 @@ export default function HearStoryScreen() {
     }
   };
 
-  /** The ... menu on your own stories. Only Delete for now; more options can go here later. */
-  const openMenu = async () => {
-    const choice = await dialog.choose({ title: "Your story", options: ["Delete story"] });
-    if (choice === 0) confirmDelete();
-  };
+  /** The ... menu on your own stories: Edit photos and Delete story. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editingPhotos, setEditingPhotos] = useState(false);
+
+  /** After saving new photos: reload just the photos, so playback isn't interrupted. */
+  const reloadPhotos = () =>
+    getStoryDetail(id, userId)
+      .then((fresh) => fresh && setStory((old) => (old ? { ...old, photos: fresh.photos } : fresh)))
+      .catch((e: Error) => dialog.notify("Couldn't reload your photos", e.message));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
@@ -158,13 +165,34 @@ export default function HearStoryScreen() {
             deleting ? (
               <ActivityIndicator color={colors.white} accessibilityLabel="Deleting story" />
             ) : (
-              <IconButton icon={MoreIcon} label="More options for your story" onPress={openMenu} />
+              <IconButton icon={MoreIcon} label="More options for your story" onPress={() => setMenuOpen(true)} />
             )
           ) : (
             <IconButton icon={ReportIcon} label="Report this story" size={iconSize.sm + 2} onPress={() => setReporting(true)} />
           )
         }
       />
+      {story && isMine && (
+        <>
+          <StoryMenu
+            visible={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            items={[
+              // The same pen as Edit transcript.
+              { icon: WriteIcon, label: "Edit photos", onPress: () => setEditingPhotos(true) },
+              { icon: TrashIcon, label: "Delete story", onPress: confirmDelete, destructive: true },
+            ]}
+          />
+          <EditPhotosSheet
+            visible={editingPhotos}
+            storyId={story.id}
+            authorId={story.authorId}
+            photos={story.photos}
+            onClose={() => setEditingPhotos(false)}
+            onSaved={reloadPhotos}
+          />
+        </>
+      )}
       {story && !isMine && (
         <ReportModal
           visible={reporting}
