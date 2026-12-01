@@ -29,6 +29,9 @@
  *
  * Save adds the story to your Saved Stories (the bookmark on Your Stories).
  *
+ * The flag at the top right of someone else's story reports it
+ * (src/components/ReportModal.tsx); it's hidden from you after that.
+ *
  * Not wired up yet: hearts. The earlier story page,
  * src/screens/StoryScreen.tsx, has them and is kept for reference while
  * they are ported.
@@ -41,6 +44,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, LayoutAnimation, Platform, Pr
 import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from "../components/ControlButtons";
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
+import { ReportModal } from "../components/ReportModal";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { ScrubBar } from "../components/ScrubBar";
 import {
@@ -50,6 +54,7 @@ import {
   MicIcon,
   PauseIcon,
   PlayIcon,
+  ReportIcon,
   SaveIcon,
   SkipBackIcon,
   SkipForwardIcon,
@@ -104,6 +109,7 @@ export default function HearStoryScreen() {
   }, [id, userId]);
 
   const [deleting, setDeleting] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const isMine = !!story && story.authorId === userId;
 
   /** Asks twice (menu, then "are you sure"), since deleting can't be undone. */
@@ -158,17 +164,29 @@ export default function HearStoryScreen() {
         // so it doesn't repeat the galaxy before it.
         crumb={story ? `${themeLabel(story.theme)} story` : "Story"}
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
-        // Only on your own stories, top right, out of the way of Play.
+        // Top right, out of the way of Play: the ... menu on your own stories,
+        // Report on everyone else's.
         right={
-          isMine ? (
+          !story ? undefined : isMine ? (
             deleting ? (
               <ActivityIndicator color={colors.white} accessibilityLabel="Deleting story" />
             ) : (
               <IconButton icon={MoreIcon} label="More options for your story" onPress={openMenu} />
             )
-          ) : undefined
+          ) : (
+            <IconButton icon={ReportIcon} label="Report this story" size={iconSize.sm + 2} onPress={() => setReporting(true)} />
+          )
         }
       />
+      {story && !isMine && (
+        <ReportModal
+          visible={reporting}
+          target={{ kind: "story", storyId: story.id, authorId: story.authorId, authorUsername: story.authorUsername }}
+          onClose={() => setReporting(false)}
+          // The story is hidden from you now, so go back to the sky it was opened from.
+          onReported={() => router.back()}
+        />
+      )}
 
       <View style={{ flex: 1 }}>
         <Breadcrumbs />

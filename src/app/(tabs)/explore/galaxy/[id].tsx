@@ -4,20 +4,27 @@ import { ActivityIndicator, Text, View } from "react-native";
 
 import { parseTopicsParam, SkyTopicFilter, useSkyTopics } from "../../../../components/FilterChips";
 import { IconButton } from "../../../../components/IconButton";
-import { BackIcon } from "../../../../components/icons";
+import { BackIcon, ReportIcon } from "../../../../components/icons";
+import { ReportModal } from "../../../../components/ReportModal";
 import { ScreenHeader } from "../../../../components/ScreenHeader";
 import { Breadcrumbs } from "../../../../components/Breadcrumbs";
 import { SkyBackground } from "../../../../components/SkyBackground";
 import { StorySky } from "../../../../components/StorySky";
 import { colors } from "../../../../constants/colors";
-import { spacing } from "../../../../constants/spacing";
+import { iconSize, spacing } from "../../../../constants/spacing";
 import { typography } from "../../../../constants/typography";
 import { galaxyDisplayName, getGalaxy, type Galaxy } from "../../../../data/profiles";
+import { useUserId } from "../../../../lib/auth";
 import { TourTarget } from "../../../../lib/tour";
 
-/** A person's Galaxy, opened by tapping their galaxy on Explore. Their stories are stars. */
+/**
+ * A person's Galaxy, opened by tapping their galaxy on Explore. Their stories are stars.
+ * The flag at the top right reports someone else's galaxy (src/components/ReportModal.tsx).
+ */
 export default function GalaxyScreen() {
   const router = useRouter();
+  const userId = useUserId();
+  const [reporting, setReporting] = useState(false);
   // `topics`: the topic filter that was on in Explore, which starts on here too.
   const { id, name, topics: topicsFromExplore } = useLocalSearchParams<{ id: string; name?: string; topics?: string }>();
   // undefined = loading, null = this person doesn't exist
@@ -43,7 +50,24 @@ export default function GalaxyScreen() {
       <ScreenHeader
         title={title}
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
+        right={
+          galaxy && galaxy.profile.id !== userId ? (
+            <IconButton
+              icon={ReportIcon}
+              label={`Report @${galaxy.profile.username}'s galaxy`}
+              size={iconSize.sm + 2}
+              onPress={() => setReporting(true)}
+            />
+          ) : undefined
+        }
       />
+      {galaxy && galaxy.profile.id !== userId && (
+        <ReportModal
+          visible={reporting}
+          target={{ kind: "galaxy", userId: galaxy.profile.id, username: galaxy.profile.username }}
+          onClose={() => setReporting(false)}
+        />
+      )}
 
       <View style={{ flex: 1 }}>
         <Breadcrumbs />
