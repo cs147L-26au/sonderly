@@ -42,6 +42,8 @@ export {
   Lock as LockIcon,
   Maximize2 as ExpandIcon,
   Minimize2 as CollapseIcon,
+  Flag as ReportIcon,
+  ChevronRight as ForwardIcon,
 } from "lucide-react-native";
 
 export type { LucideIcon, LucideProps as IconProps } from "lucide-react-native";
