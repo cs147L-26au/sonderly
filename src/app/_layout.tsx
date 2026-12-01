@@ -10,6 +10,7 @@ import { useEffect } from "react";
 
 import { colors } from "../constants/colors";
 import { BreadcrumbProvider } from "../components/Breadcrumbs";
+import { DialogProvider } from "../components/Dialog";
 import { AuthProvider, useAuth } from "../lib/auth";
 
 // Keep the splash screen up until the fonts are loaded and we know whether
@@ -22,7 +23,10 @@ export default function RootLayout() {
     <AuthProvider>
       {/* Page names for the breadcrumbs under each top bar */}
       <BreadcrumbProvider>
-        <RootNavigator />
+        {/* The app's pop-ups (useDialog), above every screen */}
+        <DialogProvider>
+          <RootNavigator />
+        </DialogProvider>
       </BreadcrumbProvider>
     </AuthProvider>
   );

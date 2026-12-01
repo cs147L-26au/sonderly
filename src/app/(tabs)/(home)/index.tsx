@@ -1,8 +1,9 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActionSheetIOS, ActivityIndicator, Alert, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { SkyTopicFilter, topicsParam, useSkyTopics } from "../../../components/FilterChips";
+import { useDialog, type Dialogs } from "../../../components/Dialog";
 import { IconButton } from "../../../components/IconButton";
 import { NotificationIcon, SaveIcon } from "../../../components/icons";
 import { ScreenHeader } from "../../../components/ScreenHeader";
@@ -22,6 +23,7 @@ export default function YourStoriesScreen() {
   const router = useRouter();
   const userId = useUserId();
   const { startTour } = useTour();
+  const dialog = useDialog();
   // Changes when the tour adds @sonderly's comment, so the bell's dot appears.
   const tourData = useTourDataVersion();
   const [stories, setStories] = useState<SkyStory[] | null>(null);
@@ -124,7 +126,7 @@ export default function YourStoriesScreen() {
           }}
         >
           <Pressable
-            onPress={() => chooseTour(startTour, (path) => router.navigate(path))}
+            onPress={() => chooseTour(dialog.choose, startTour, (path) => router.navigate(path))}
             accessibilityRole="button"
             accessibilityHint="Shows the guided tour again"
             hitSlop={12}
@@ -159,25 +161,14 @@ const TOUR_CHOICES: { label: string; tour: TourName; startAt?: "/share" }[] = [
 ];
 
 /** Asks which part of the tour to replay, then starts it (Part 2 starts on the Share tab). */
-function chooseTour(startTour: (tour: TourName) => void, go: (path: "/share") => void) {
-  const start = (i: number) => {
-    const choice = TOUR_CHOICES[i];
-    if (!choice) return;
-    if (choice.startAt) go(choice.startAt);
-    startTour(choice.tour);
-  };
-  if (Platform.OS === "ios") {
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: "Replay tour", options: [...TOUR_CHOICES.map((c) => c.label), "Cancel"], cancelButtonIndex: TOUR_CHOICES.length },
-      start,
-    );
-  } else {
-    // Android alerts fit 3 buttons, so no Cancel: tapping outside closes it.
-    Alert.alert(
-      "Replay tour",
-      undefined,
-      TOUR_CHOICES.map((c, i) => ({ text: c.label, onPress: () => start(i) })),
-      { cancelable: true },
-    );
-  }
+async function chooseTour(
+  choose: Dialogs["choose"],
+  startTour: (tour: TourName) => void,
+  go: (path: "/share") => void,
+) {
+  const i = await choose({ title: "Replay tour", options: TOUR_CHOICES.map((c) => c.label) });
+  const choice = i === null ? undefined : TOUR_CHOICES[i];
+  if (!choice) return;
+  if (choice.startAt) go(choice.startAt);
+  startTour(choice.tour);
 }
