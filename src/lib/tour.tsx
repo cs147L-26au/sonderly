@@ -379,6 +379,8 @@ type TourContextValue = {
   register: (id: string, target: Registered) => () => void;
   /** Goes up when the tour adds data (the @sonderly comment), so screens can reload. */
   dataVersion: number;
+  /** Whether a tour is running (a tip may be on screen). */
+  touring: boolean;
   /** Called by a TourTarget when it's tapped. */
   notifyTap: (id: string) => void;
 };
@@ -392,6 +394,15 @@ const TourContext = createContext<TourContextValue | null>(null);
  */
 export function useTourDataVersion() {
   return useContext(TourContext)?.dataVersion ?? 0;
+}
+
+/**
+ * Whether a tour is running, so a screen can hold back its own pop-ups
+ * (like the recording messages) instead of crowding the tips. Always false
+ * outside the tour.
+ */
+export function useTouring() {
+  return useContext(TourContext)?.touring ?? false;
 }
 
 export function useTour() {
@@ -519,6 +530,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     () => ({
       startTour: (tour) => setPosition({ tour, index: 0 }),
       dataVersion,
+      touring: step !== null,
       register: (id, target) => {
         targets.current.set(id, target);
         return () => {
