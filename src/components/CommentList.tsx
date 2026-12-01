@@ -9,11 +9,11 @@
  * a player for a voice comment. One voice comment plays at a time. Once it's
  * started, drag along its progress line to scrub.
  *
- * An open comment from someone else has a Reply button (the reply screen,
- * src/screens/ReplyScreen.tsx, voice or written), or View conversation once
- * it has replies (src/screens/CommentThreadScreen.tsx). On the
- * all-stories page, replies to you are rows too ("@name replied to you!");
- * tapping one marks it read and opens its conversation.
+ * An open comment has an Open comments button: the story's one thread,
+ * with everyone's comments and Reply to this story
+ * (src/screens/StoryCommentsScreen.tsx). On the all-stories page, older
+ * replies to you are rows too ("@name replied to you!"); tapping one marks
+ * it read and opens its story's comments.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useRouter, useSegments } from "expo-router";
@@ -87,19 +87,14 @@ export function CommentList({ comments, onReadChange, header, showStory, emptyTe
     setPlayingId(comment.id);
   };
 
-  const openThread = (commentId: string) =>
-    router.push({ pathname: inExplore ? "/explore/thread/[id]" : "/thread/[id]", params: { id: commentId } });
-  /** Record or write the first reply to a comment, then see its conversation. */
-  const reply = (comment: StoryComment) =>
-    router.push({
-      pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]",
-      params: { id: comment.storyId, commentId: comment.id, openThread: "1" },
-    });
+  /** The story's one thread of comments, where everyone replies. */
+  const openComments = (storyId: string) =>
+    router.push({ pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]", params: { id: storyId } });
 
   const open = (comment: StoryComment) => {
     if (comment.replyTo) {
-      // A reply to you: straight to its conversation.
-      openThread(comment.replyTo);
+      // A reply to you: straight to the story's comments.
+      openComments(comment.storyId);
     } else {
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setOpenId((current) => (current === comment.id ? null : comment.id));
@@ -131,8 +126,7 @@ export function CommentList({ comments, onReadChange, header, showStory, emptyTe
           showStory={!!showStory}
           open={openId === item.id}
           onPress={() => open(item)}
-          // No replies yet: straight to replying. Otherwise see the conversation first.
-          onOpenThread={() => (item.replyCount > 0 ? openThread(item.id) : reply(item))}
+          onOpenThread={() => openComments(item.storyId)}
           playing={playingId === item.id && status.playing}
           elapsed={playingId === item.id ? status.currentTime : 0}
           // Until this comment's file loads, show the length saved with it.
@@ -153,7 +147,7 @@ type CommentRowProps = {
   showStory: boolean;
   open: boolean;
   onPress: () => void;
-  /** Opens the conversation under this comment, or the reply screen if it has none yet. */
+  /** Opens the story's comments. */
   onOpenThread: () => void;
   playing: boolean;
   elapsed: number;
@@ -302,12 +296,13 @@ function CommentRow({
             <Text style={typography.caption}>This recording isn't available right now.</Text>
           ))}
 
-        {/* Write back to whoever left it (not on your own comments) */}
-        {open && !isMine && (
+        {/* The story's comments, to see everyone's and reply there */}
+        {open && (
           <Pressable
             onPress={onOpenThread}
             accessibilityRole="button"
-            accessibilityLabel={comment.replyCount > 0 ? "View conversation" : `Reply to ${comment.authorUsername}`}
+            accessibilityLabel="Open comments"
+            accessibilityHint="Shows everyone's comments on this story, where you can reply"
             style={({ pressed }) => ({
               alignSelf: "flex-start",
               flexDirection: "row",
@@ -322,7 +317,7 @@ function CommentRow({
           >
             <CommentIcon size={iconSize.sm} color={colors.plum} />
             <Text style={[typography.button, { color: colors.plum }]}>
-              {comment.replyCount > 0 ? "View conversation" : "Reply"}
+              Open comments
             </Text>
           </Pressable>
         )}

@@ -3,11 +3,10 @@ import type { CommentKind } from "./comments";
 import type { TranscriptStatus } from "./stories";
 import { voiceLinks } from "./notifications";
 
-// The conversation under one comment: the comment, then the replies between
-// the story's author and the person who left it, oldest first. Posting a
-// reply is postComment in ./comments.ts, with `parentId`.
+// A story's comments as one thread, oldest first. Posting a comment (or a
+// reply quoting one) is postComment in ./comments.ts.
 
-/** The comment that starts a conversation, or one reply in it. */
+/** One comment in a story's thread. */
 export type ThreadMessage = {
   id: string;
   authorId: string;
@@ -21,22 +20,9 @@ export type ThreadMessage = {
   transcript: string | null;
   /** Voice only: "pending" until transcribed. Null for written messages. */
   transcriptStatus: TranscriptStatus | null;
-  /** For a reply: the message in this conversation it answers (shown as a quote), if any. */
+  /** The comment on the same story it answers (shown as a quote), if any. */
   replyToId: string | null;
   createdAt: string;
-};
-
-export type Thread = {
-  storyId: string;
-  storyQuestion: string;
-  storyAuthorId: string;
-  storyAuthorUsername: string;
-  /** The comment the conversation is under. */
-  comment: ThreadMessage;
-  /** Oldest first. */
-  replies: ThreadMessage[];
-  /** Only the story's author and the person who left the comment can reply. */
-  canReply: boolean;
 };
 
 type MessageRow = {
@@ -57,37 +43,91 @@ const MESSAGE_COLUMNS =
   "id, author_id, kind, body, audio_path, duration_seconds, transcript, transcript_status, reply_to_id, created_at," +
   " author:profiles!author_id(username)";
 
-/** The conversation under a comment. Null if the comment (or its story) is gone. */
-export async function getThread(commentId: string, myId: string): Promise<Thread | null> {
-  const [commentRes, repliesRes] = await Promise.all([
+/** Everything said about one story, in one thread. */
+export type StoryThread = {
+  storyId: string;
+  storyQuestion: string;
+  storyAuthorId: string;
+  storyAuthorUsername: string;
+  /** Every comment on the story (and any older replies under them), oldest first. */
+  messages: ThreadMessage[];
+};
+
+/**
+ * A story's comments as one thread: everyone's, oldest first, like a group
+ * chat. Older replies made under a single comment (before stories had one
+ * thread) are in it too, in time order. Null if the story is gone.
+ */
+export async function getStoryThread(storyId: string): Promise<StoryThread | null> {
+  const [storyRes, messagesRes] = await Promise.all([
     supabase
-      .from("comments")
-      .select(
-        `${MESSAGE_COLUMNS}, story_id,` +
-          " story:stories(author_id, author:profiles!author_id(username), prompt:prompts(question))",
-      )
-      .eq("id", commentId)
+      .from("stories")
+      .select("id, author_id, author:profiles!author_id(username), prompt:prompts(question)")
+      .eq("id", storyId)
       .maybeSingle(),
-    supabase
-      .from("comments")
-      .select(MESSAGE_COLUMNS)
-      .eq("parent_id", commentId)
-      .order("created_at", { ascending: true }),
+    supabase.from("comments").select(MESSAGE_COLUMNS).eq("story_id", storyId).order("created_at", { ascending: true }),
   ]);
-  const failed = [commentRes, repliesRes].find((r) => r.error);
-  if (failed?.error) throw new Error(`Couldn't load the conversation: ${failed.error.message}`);
+  const failed = [storyRes, messagesRes].find((r) => r.error);
+  if (failed?.error) throw new Error(`Couldn't load the comments: ${failed.error.message}`);
 
-  const row = commentRes.data as unknown as
-    | (MessageRow & {
-        story_id: string;
-        story: { author_id: string; author: { username: string } | null; prompt: { question: string } | null } | null;
-      })
-    | null;
-  if (!row?.story) return null;
+  const story = storyRes.data as unknown as {
+    id: string;
+    author_id: string;
+    author: { username: string } | null;
+    prompt: { question: string } | null;
+  } | null;
+  if (!story) return null;
 
-  const replyRows = (repliesRes.data ?? []) as unknown as MessageRow[];
-  const linkFor = await voiceLinks([row.audio_path, ...replyRows.map((r) => r.audio_path)]);
-  const toMessage = (m: MessageRow): ThreadMessage => ({
+  const rows = (messagesRes.data ?? []) as unknown as MessageRow[];
+  const linkFor = await voiceLinks(rows.map((r) => r.audio_path));
+  return {
+    storyId: story.id,
+    storyQuestion: story.prompt?.question ?? "",
+    storyAuthorId: story.author_id,
+    storyAuthorUsername: story.author?.username ?? "someone",
+    messages: rows.map((m) => ({
+      id: m.id,
+      authorId: m.author_id,
+      authorUsername: m.author?.username ?? "someone",
+      kind: m.kind,
+      body: m.body,
+      audioUrl: m.audio_path ? (linkFor.get(m.audio_path) ?? null) : null,
+      durationSeconds: m.duration_seconds,
+      transcript: m.transcript,
+      transcriptStatus: m.transcript_status,
+      replyToId: m.reply_to_id,
+      createdAt: m.created_at,
+    })),
+  };
+}
+
+/** Marks your notifications about this story's comments read (you've seen its thread). */
+export async function markStoryThreadRead(storyId: string, myId: string): Promise<void> {
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("recipient_id", myId)
+    .eq("story_id", storyId)
+    .is("read_at", null);
+  if (error) throw new Error(`Couldn't mark the comments as read: ${error.message}`);
+}
+
+/**
+ * One comment on a story, to answer it. Null if it's gone or isn't on that
+ * story.
+ */
+export async function getThreadMessage(messageId: string, storyId: string): Promise<ThreadMessage | null> {
+  const { data, error } = await supabase
+    .from("comments")
+    .select(MESSAGE_COLUMNS)
+    .eq("id", messageId)
+    .eq("story_id", storyId)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load the comment: ${error.message}`);
+  const m = data as unknown as MessageRow | null;
+  if (!m) return null;
+  const linkFor = await voiceLinks([m.audio_path]);
+  return {
     id: m.id,
     authorId: m.author_id,
     authorUsername: m.author?.username ?? "someone",
@@ -99,27 +139,5 @@ export async function getThread(commentId: string, myId: string): Promise<Thread
     transcriptStatus: m.transcript_status,
     replyToId: m.reply_to_id,
     createdAt: m.created_at,
-  });
-
-  return {
-    storyId: row.story_id,
-    storyQuestion: row.story.prompt?.question ?? "",
-    storyAuthorId: row.story.author_id,
-    storyAuthorUsername: row.story.author?.username ?? "someone",
-    comment: toMessage(row),
-    replies: replyRows.map(toMessage),
-    canReply: myId === row.author_id || myId === row.story.author_id,
   };
-}
-
-/** Marks your notifications for everything in this conversation read. */
-export async function markThreadRead(thread: Thread, myId: string): Promise<void> {
-  const ids = [thread.comment.id, ...thread.replies.map((r) => r.id)];
-  const { error } = await supabase
-    .from("notifications")
-    .update({ read_at: new Date().toISOString() })
-    .eq("recipient_id", myId)
-    .in("comment_id", ids)
-    .is("read_at", null);
-  if (error) throw new Error(`Couldn't mark the conversation as read: ${error.message}`);
 }

@@ -5,10 +5,10 @@ import { supabase } from "../lib/supabase";
 // Replies to a story, voice or written. Posting one notifies the story's
 // author automatically (a database trigger), except on your own story.
 //
-// A reply can also go in the conversation under a comment (`parentId`): then
-// it notifies the other person in that conversation instead. Only the story's
-// author and the person who left the comment can do that (the database
-// checks).
+// A comment can answer another comment on the same story (`replyToId`): it's
+// still a comment in the story's one thread, shown with a quote of the one
+// it answers, and that comment's author is notified too (the database
+// checks it's on the same story; see ..._quote_in_story_thread.sql).
 //
 // Notes written on the reply screen are NOT stored: they stay on the phone,
 // only the person replying sees them, and they're gone when they leave.
@@ -34,13 +34,16 @@ export type Comment = {
 /** Longest written reply the database accepts. */
 export const MAX_COMMENT_LENGTH = 1000;
 
-/** Who's replying, to which story, and (for a reply to a comment) which comment. */
+/** Who's replying, to which story, and (optionally) which comment they're answering. */
 type NewCommentTarget = {
   storyId: string;
   authorId: string;
-  /** The comment whose conversation this goes in. Leave out to reply to the story itself. */
+  /**
+   * Older per-comment conversations only (no longer created by the app):
+   * the comment whose conversation this goes in.
+   */
   parentId?: string;
-  /** With parentId: the message in that conversation you're answering, shown as a quote. */
+  /** A comment on the same story this answers, shown as a quote above it. */
   replyToId?: string;
 };
 

@@ -1,8 +1,8 @@
 /**
  * Edit transcript: a sheet for fixing what the transcription got wrong, or
  * typing one in when it failed. Used for your own story (src/screens/
- * HearStoryScreen.tsx) and your own voice messages (src/screens/
- * CommentThreadScreen.tsx).
+ * HearStoryScreen.tsx) and your own voice comments (src/components/
+ * ThreadMessage.tsx).
  *
  * A timed transcript (one phrase per line, with when it's said) is edited
  * line by line: each line keeps its timing, so the highlighting while the

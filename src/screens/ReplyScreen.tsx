@@ -1,17 +1,15 @@
 /**
- * Reply to a story, opened from the Comment button on the story page. Used by
- * both tabs' reply routes (Your Stories and Explore).
+ * Reply to a story: a new comment in its one thread, opened from Reply to
+ * this story on its Comments page (src/screens/StoryCommentsScreen.tsx).
+ * Used by both tabs' reply routes (Your Stories and Explore). After sending
+ * it goes back there.
  *
- * Also replies to a comment on a story, in the conversation under it
- * (src/screens/CommentThreadScreen.tsx): open the route with a `commentId`
- * param, e.g. /reply/<story id>?commentId=<comment id>. Then the card at the
- * top shows the comment you're answering instead of the story's prompt,
- * Transcript shows the comment instead of the story, and the reply (voice or
- * written) goes in that comment's conversation. Add `replyToId` to answer one
- * message in that conversation in particular (it's quoted above your reply,
- * and shows in the card and Transcript instead). Add `openThread=1` to go to
- * the conversation after sending instead of back (Back without sending
- * still returns to the page before).
+ * Reply under one comment in that thread: open the route with `replyToId`,
+ * e.g. /reply/<story id>?replyToId=<comment id> (Reply under a comment on
+ * the Comments page). The card at the top then shows the comment you're
+ * answering instead of the story's prompt, Transcript shows it instead of
+ * the story, and your reply quotes it in the thread. Its author is told
+ * you replied.
  *
  * Laid out like the story page, with the same buttons (src/components/
  * ControlButtons.tsx) in the same places: prompt card at the top, the star
@@ -41,7 +39,7 @@
  * - Notes are for jotting down what to say. They stay on the phone: they're
  *   never sent or saved, and they're gone when you leave.
  */
-import { useLocalSearchParams, useRouter, useSegments } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -84,7 +82,7 @@ import { iconSize, radius, spacing } from "../constants/spacing";
 import { typography } from "../constants/typography";
 import { MAX_COMMENT_LENGTH, postComment, type CommentKind } from "../data/comments";
 import { getStoryDetail, type StoryDetail } from "../data/stories";
-import { getThread, type Thread } from "../data/threads";
+import { getThreadMessage, type ThreadMessage } from "../data/threads";
 import { useUserId } from "../lib/auth";
 
 /** Longest voice reply, in seconds. Well under the 10 MB storage limit. */
@@ -100,49 +98,40 @@ type Panel = "transcript" | "notes";
 export default function ReplyScreen() {
   const router = useRouter();
   const userId = useUserId();
-  const inExplore = useSegments().includes("explore" as never);
-  const { id, commentId, replyToId, openThread } = useLocalSearchParams<{
+  const { id, replyToId } = useLocalSearchParams<{
     id: string;
-    commentId?: string;
+    /** The comment you're answering, if any. */
     replyToId?: string;
-    openThread?: string;
   }>();
   // undefined = loading, null = the story (or the comment) was deleted
   const [story, setStory] = useState<StoryDetail | null | undefined>(undefined);
-  // Replying to a comment: its conversation. Stays undefined otherwise.
-  const [thread, setThread] = useState<Thread | null | undefined>(undefined);
+  // Answering one comment: that comment. Stays undefined otherwise.
+  const [quoted, setQuoted] = useState<ThreadMessage | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setStory(undefined);
-    setThread(undefined);
+    setQuoted(undefined);
     setError(null);
-    Promise.all([getStoryDetail(id, userId), commentId ? getThread(commentId, userId) : Promise.resolve(undefined)])
-      .then(([s, t]) => {
-        setThread(t);
-        setStory(commentId && !t ? null : s);
+    Promise.all([getStoryDetail(id, userId), replyToId ? getThreadMessage(replyToId, id) : Promise.resolve(undefined)])
+      .then(([s, q]) => {
+        setQuoted(q);
+        setStory(replyToId && !q ? null : s);
       })
       .catch((e: Error) => setError(e.message));
-  }, [id, commentId, userId]);
+  }, [id, replyToId, userId]);
 
   /** After sending. Back (and discarding a draft) always just goes back. */
-  const sent = () => {
-    if (commentId && openThread) {
-      router.replace({ pathname: inExplore ? "/explore/thread/[id]" : "/thread/[id]", params: { id: commentId } });
-    } else {
-      router.back();
-    }
-  };
+  const sent = () => router.back();
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
       {/* First, so the sky also runs under the top bar. */}
       <SkyBackground />
-      {story && (!commentId || thread) ? (
+      {story && (!replyToId || quoted) ? (
         <Composer
           story={story}
-          replyingTo={thread ?? undefined}
-          replyToId={replyToId}
+          quoted={quoted ?? undefined}
           userId={userId}
           onBack={() => router.back()}
           onSent={sent}
@@ -156,7 +145,7 @@ export default function ReplyScreen() {
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl }}>
             {error || story === null ? (
               <Text style={[typography.body, { textAlign: "center" }]}>
-                {error ?? (commentId ? "This comment isn't here anymore." : "This story isn't here anymore.")}
+                {error ?? (replyToId ? "This comment isn't here anymore." : "This story isn't here anymore.")}
               </Text>
             ) : (
               <ActivityIndicator color={colors.daffodil} />
@@ -170,38 +159,22 @@ export default function ReplyScreen() {
 
 function Composer({
   story,
-  replyingTo,
-  replyToId,
+  quoted,
   userId,
   onBack,
   onSent,
 }: {
   story: StoryDetail;
-  /** Replying to a comment: its conversation. Leave out to reply to the story. */
-  replyingTo?: Thread;
-  /** With replyingTo: the message in it you're answering. Leave out to reply to the conversation in general. */
-  replyToId?: string;
+  /** The comment you're answering (quoted above your reply). Leave out to reply to the story. */
+  quoted?: ThreadMessage;
   userId: string;
   /** Back to the page before, without sending. */
   onBack: () => void;
   /** After the reply is sent. */
   onSent: () => void;
 }) {
-  /**
-   * Replying in a conversation: the message shown in the card and Transcript.
-   * The one you picked, or else the comment the conversation is under.
-   */
-  const quoted = replyingTo
-    ? ([replyingTo.comment, ...replyingTo.replies].find((m) => m.id === replyToId) ?? replyingTo.comment)
-    : undefined;
-  /** Whether you picked a message to answer (it'll be quoted above your reply). */
-  const answering = !!replyingTo && !!replyToId && quoted?.id === replyToId;
-  /** Who'll see a reply to a comment: whoever's on the other side of its conversation. */
-  const otherName = replyingTo
-    ? userId === replyingTo.storyAuthorId
-      ? replyingTo.comment.authorUsername
-      : replyingTo.storyAuthorUsername
-    : null;
+  /** Who you're answering, if it's someone else's comment: they're told you replied. */
+  const otherName = quoted && quoted.authorId !== userId ? quoted.authorUsername : null;
   const [mode, setMode] = useState<CommentKind>("voice");
   const [text, setText] = useState("");
   const [notes, setNotes] = useState("");
@@ -280,8 +253,7 @@ function Composer({
       const target = {
         storyId: story.id,
         authorId: userId,
-        parentId: replyingTo?.comment.id,
-        replyToId: answering ? quoted?.id : undefined,
+        replyToId: quoted?.id,
       };
       await postComment(
         mode === "text"
@@ -343,8 +315,8 @@ function Composer({
     panel === "transcript" ? (
       <View style={{ flex: 1 }}>
         {quoted ? (
-          // Replying in a conversation: what they said, not the story. A written
-          // message is its own transcript; a voice one is transcribed like a story.
+          // Answering a comment: what they said, not the story. A written
+          // comment is its own transcript; a voice one is transcribed like a story.
           <TranscriptText
             transcript={quoted.kind === "text" ? quoted.body : quoted.transcript}
             status={quoted.kind === "text" ? "ready" : (quoted.transcriptStatus ?? "pending")}
@@ -390,10 +362,7 @@ function Composer({
                 {quoted ? (
                   <>
                     <Text style={typography.caption} numberOfLines={1}>
-                      Replying to {quoted.authorId === userId ? "your message" : `@${quoted.authorUsername}`}
-                      {answering
-                        ? ""
-                        : ` on ${story.authorId === userId ? "your story" : `@${story.authorUsername}'s story`}`}
+                      Replying to {quoted.authorId === userId ? "your comment" : `@${quoted.authorUsername}`}
                     </Text>
                     <Text style={typography.body} numberOfLines={4}>
                       {quoted.kind === "text"

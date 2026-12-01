@@ -21,8 +21,9 @@
  *
  * Photos orbit the star when the story has any; tapping one shows it large.
  *
- * Comment opens the reply page (src/screens/ReplyScreen.tsx), or on your own
- * story, the comments others left on it (src/screens/StoryCommentsScreen.tsx).
+ * Comment opens the story's comments (src/screens/StoryCommentsScreen.tsx):
+ * everyone's comments and their conversations, with Reply to this story at
+ * the bottom.
  *
  * Your own story that others can't see yet (it's waiting for review, or
  * wasn't approved) says so in a line above the prompt card.
@@ -395,17 +396,12 @@ function Player({ story }: { story: StoryDetail }) {
         style={{ marginBottom: TIME_GAP + timeText.lineHeight + TIME_GAP }}
       >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        {/* Your own story: see the comments others left. Someone else's: reply to it. */}
+        {/* Everyone's comments first, then Reply to this story from there. */}
         <RoundButton
           icon={CommentIcon}
-          label={isMine ? "Comments on your story" : "Reply to this story"}
+          label="Comments"
           onPress={() =>
-            isMine
-              ? router.push({
-                  pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]",
-                  params: { id: story.id },
-                })
-              : router.push({ pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]", params: { id: story.id } })
+            router.push({ pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]", params: { id: story.id } })
           }
         />
         <PillButton

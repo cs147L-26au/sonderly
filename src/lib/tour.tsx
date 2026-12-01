@@ -194,7 +194,7 @@ const BASICS: TourStep[] = [
     kind: "info",
     target: "story-actions",
     title: "Reply, read along, or save it",
-    body: "Ask a question or respond, read the transcript, or bookmark the story for later.",
+    body: "See what others said and reply, read the transcript, or bookmark the story for later.",
   },
   {
     id: "share-tab",
@@ -339,7 +339,7 @@ const REPLIES: TourStep[] = [
     kind: "info",
     target: "notifications-list",
     title: "Write back anytime",
-    body: "Tap Reply to answer by voice or in writing. Your conversation stays here, so you can always come back to it.",
+    body: "Tap Open comments to see everyone's comments on your story. Reply to this story at the bottom answers by voice or in writing.",
   },
   {
     id: "congrats",

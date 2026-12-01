@@ -4,9 +4,10 @@ import type { CommentKind } from "./comments";
 // Comments on your stories, replies to you, and whether you've seen them.
 //
 // A database trigger creates a notification for the story's author whenever
-// someone else comments (type 'comment'), and for the other person in a
-// conversation whenever someone replies under a comment (type 'reply'; see
-// supabase/migrations/..._comment_replies.sql). A comment or reply is
+// someone else comments (type 'comment'), and for the author of a comment
+// whenever someone answers it in the story's thread (type 'reply'; see
+// supabase/migrations/..._quote_in_story_thread.sql). Older replies inside
+// per-comment conversations are type 'reply' too. A comment or reply is
 // "unread" while its notification's read_at is empty. Comments you leave on
 // your own story make no notification, so they always count as read.
 
@@ -66,93 +67,6 @@ export type StoryComment = {
   newReplies: number;
 };
 
-export type StoryComments = {
-  storyId: string;
-  question: string;
-  /** Newest first. */
-  comments: StoryComment[];
-};
-
-/** A story's prompt and its comments, newest first, with which ones you haven't read. Null if the story is gone. */
-export async function getStoryComments(storyId: string, myId: string): Promise<StoryComments | null> {
-  const [storyRes, commentsRes, repliesRes, notificationsRes] = await Promise.all([
-    supabase.from("stories").select("id, prompt:prompts(question)").eq("id", storyId).maybeSingle(),
-    supabase
-      .from("comments")
-      .select("id, kind, body, audio_path, duration_seconds, created_at, author:profiles!author_id(username)")
-      .eq("story_id", storyId)
-      .is("parent_id", null)
-      .order("created_at", { ascending: false }),
-    supabase.from("comments").select("id, parent_id").eq("story_id", storyId).not("parent_id", "is", null),
-    supabase
-      .from("notifications")
-      .select("id, type, comment_id, read_at")
-      .eq("recipient_id", myId)
-      .eq("story_id", storyId)
-      .in("type", COMMENT_TYPES),
-  ]);
-  const failed = [storyRes, commentsRes, repliesRes, notificationsRes].find((r) => r.error);
-  if (failed?.error) throw new Error(`Couldn't load the comments: ${failed.error.message}`);
-  if (!storyRes.data) return null;
-
-  const rows = (commentsRes.data ?? []) as unknown as {
-    id: string;
-    kind: CommentKind;
-    body: string | null;
-    audio_path: string | null;
-    duration_seconds: number | null;
-    created_at: string;
-    author: { username: string } | null;
-  }[];
-  const notifications = (notificationsRes.data ?? []) as {
-    id: string;
-    type: "comment" | "reply";
-    comment_id: string;
-    read_at: string | null;
-  }[];
-  const notificationFor = new Map(notifications.filter((n) => n.type === "comment").map((n) => [n.comment_id, n]));
-
-  // Replies: how many under each comment, and how many of those are new to you.
-  const conversationOf = new Map<string, string>();
-  const replyCount = new Map<string, number>();
-  for (const r of (repliesRes.data ?? []) as { id: string; parent_id: string }[]) {
-    conversationOf.set(r.id, r.parent_id);
-    replyCount.set(r.parent_id, (replyCount.get(r.parent_id) ?? 0) + 1);
-  }
-  const newReplies = new Map<string, number>();
-  for (const n of notifications) {
-    const parent = n.type === "reply" && n.read_at === null ? conversationOf.get(n.comment_id) : undefined;
-    if (parent) newReplies.set(parent, (newReplies.get(parent) ?? 0) + 1);
-  }
-
-  const linkFor = await voiceLinks(rows.map((c) => c.audio_path));
-
-  const question = (storyRes.data.prompt as unknown as { question: string }).question;
-  return {
-    storyId,
-    question,
-    comments: rows.map((c) => {
-      const notification = notificationFor.get(c.id);
-      return {
-        id: c.id,
-        storyId,
-        storyQuestion: question,
-        authorUsername: c.author?.username ?? "someone",
-        kind: c.kind,
-        body: c.body,
-        audioUrl: c.audio_path ? (linkFor.get(c.audio_path) ?? null) : null,
-        durationSeconds: c.duration_seconds,
-        createdAt: c.created_at,
-        unread: notification ? notification.read_at === null : false,
-        notificationId: notification?.id ?? null,
-        replyTo: null,
-        replyCount: replyCount.get(c.id) ?? 0,
-        newReplies: newReplies.get(c.id) ?? 0,
-      };
-    }),
-  };
-}
-
 /**
  * Every comment on any of your stories, and every reply to you, newest first,
  * with which ones you haven't read. For the Notifications page the bell
@@ -162,8 +76,8 @@ export async function getMyCommentNotifications(myId: string, limit = 100): Prom
   const { data, error } = await supabase
     .from("notifications")
     .select(
-      "id, read_at, story_id," +
-        " comment:comments(id, parent_id, kind, body, audio_path, duration_seconds, created_at, author:profiles!author_id(username))," +
+      "id, type, read_at, story_id," +
+        " comment:comments(id, parent_id, reply_to_id, kind, body, audio_path, duration_seconds, created_at, author:profiles!author_id(username))," +
         " story:stories(prompt:prompts(question))",
     )
     .eq("recipient_id", myId)
@@ -174,11 +88,13 @@ export async function getMyCommentNotifications(myId: string, limit = 100): Prom
 
   const rows = (data ?? []) as unknown as {
     id: string;
+    type: "comment" | "reply";
     read_at: string | null;
     story_id: string;
     comment: {
       id: string;
       parent_id: string | null;
+      reply_to_id: string | null;
       kind: CommentKind;
       body: string | null;
       audio_path: string | null;
@@ -209,7 +125,9 @@ export async function getMyCommentNotifications(myId: string, limit = 100): Prom
       createdAt: c.created_at,
       unread: n.read_at === null,
       notificationId: n.id,
-      replyTo: c.parent_id,
+      // A reply to you: in an older conversation (parent_id), or answering
+      // your comment in the story's thread (reply_to_id).
+      replyTo: n.type === "reply" ? (c.parent_id ?? c.reply_to_id ?? c.id) : c.parent_id,
       replyCount: replyCount.get(c.id) ?? 0,
       // Replies to you show as their own rows on this page.
       newReplies: 0,
