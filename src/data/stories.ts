@@ -235,13 +235,15 @@ export type SkyStory = {
   /** Others only ever get approved ones; your own sky can show the rest. */
   review_status: ReviewStatus;
   created_at: string;
+  /** How long the recording is; sets the star's size (src/lib/starSize.ts). */
+  duration_seconds: number | null;
 };
 
 /** A person's stories as stars (newest first). Used by Your Stories and Galaxy. */
 export async function getSkyStories(authorId: string): Promise<SkyStory[]> {
   const { data, error } = await supabase
     .from("stories")
-    .select("id, sky_slot, review_status, created_at, prompt:prompts(theme)")
+    .select("id, sky_slot, review_status, created_at, duration_seconds, prompt:prompts(theme)")
     .eq("author_id", authorId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Couldn't load stories: ${error.message}`);
@@ -250,6 +252,7 @@ export async function getSkyStories(authorId: string): Promise<SkyStory[]> {
     sky_slot: row.sky_slot as number,
     review_status: row.review_status as ReviewStatus,
     created_at: row.created_at as string,
+    duration_seconds: row.duration_seconds as number | null,
     theme: (row.prompt as unknown as { theme: Theme }).theme,
   }));
 }
