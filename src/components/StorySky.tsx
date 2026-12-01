@@ -8,7 +8,7 @@ import { colors } from "../constants/colors";
 import { minTouchTarget, spacing } from "../constants/spacing";
 import { themeLabel, type Theme } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
-import type { SkyStory } from "../data/stories";
+import { isInReview, type SkyStory } from "../data/stories";
 import { shortDate } from "../lib/dates";
 import {
   type BackgroundStar,
@@ -44,6 +44,13 @@ type Props = {
   highlightThemes?: Set<Theme>;
 };
 
+/** "In review" or "Not approved" for a story others can't see yet, or null. */
+function reviewLabel(story: SkyStory): string | null {
+  if (isInReview(story.review_status)) return "In review";
+  if (story.review_status === "rejected") return "Not approved";
+  return null;
+}
+
 /** How long the constellation lines take to draw in when the sky opens. */
 const DRAW_MS = 1400;
 
@@ -60,6 +67,11 @@ const DRAW_MS = 1400;
  *
  * With a topic filter on (`highlightThemes`), the other topics' stars and
  * lines fade and the chosen constellations get brighter.
+ *
+ * Your own stories that others can't see yet say so in place of the date,
+ * in Daffodil: "Food · In review" (waiting for approval) or "Food · Not
+ * approved". It stays one line, so stars keep their spacing. Other people's skies
+ * only ever have approved stories (the database hides the rest).
  *
  * With Reduce Motion on, everything is shown still: no drawing in, twinkling
  * or breathing.
@@ -125,7 +137,8 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
 
             {stories.map((story, i) => {
               const { x, y } = layout.placements[i];
-              const label = `${themeLabel(story.theme)} · ${shortDate(story.created_at)}`;
+              const review = reviewLabel(story);
+              const label = `${themeLabel(story.theme)} · ${review ?? shortDate(story.created_at)}`;
               const unread = badges?.[story.id] ?? 0;
               return (
                 <FadeView
@@ -136,12 +149,12 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
                   <Pressable
                     onPress={() => router.push({ pathname: storyRoute, params: { id: story.id } })}
                     accessibilityRole="button"
-                    accessibilityLabel={`${themeLabel(story.theme)} story from ${shortDate(story.created_at)}`}
+                    accessibilityLabel={`${themeLabel(story.theme)} story from ${shortDate(story.created_at)}${review ? `, ${review}: only you can see it` : ""}`}
                     accessibilityHint="Opens the story"
                     style={({ pressed }) => ({ alignItems: "center", opacity: pressed ? 0.7 : 1 })}
                   >
                     <BreathingStar phase={i % 3} still={reduceMotion} />
-                    <Text numberOfLines={1} style={styles.label}>
+                    <Text numberOfLines={1} style={[styles.label, review ? styles.review : null]}>
                       {label}
                     </Text>
                   </Pressable>
@@ -360,6 +373,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   badgeText: { fontFamily: fonts.semiBold, fontSize: 11, lineHeight: 14, color: colors.white },
+  review: { color: colors.daffodil, opacity: 1 },
   label: {
     fontSize: 12,
     lineHeight: 16,

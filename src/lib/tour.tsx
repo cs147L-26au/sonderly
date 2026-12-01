@@ -235,7 +235,7 @@ const RECORDING: TourStep[] = [
     kind: "info",
     target: "share-prompt",
     title: "This is your prompt",
-    body: "Answer it in your own words. Tap the arrow for a different one.",
+    body: "Answer it in your own words. Tap the arrow for a different one, or write your own.",
   },
   {
     id: "continue",

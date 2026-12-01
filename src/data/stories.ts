@@ -10,6 +10,19 @@ import { supabase } from "../lib/supabase";
 export type TranscriptStatus = "pending" | "ready" | "failed";
 
 /**
+ * Whether others can see a story. A story with a brand-new prompt someone
+ * wrote starts "pending": only its author sees it until an AI safety check
+ * (or a person on the team) approves it. "flagged" is still waiting, for a
+ * person. See supabase/migrations/..._story_review.sql.
+ */
+export type ReviewStatus = "pending" | "approved" | "flagged" | "rejected";
+
+/** Waiting for review (the AI or a person): "In review" to its author. */
+export function isInReview(status: ReviewStatus) {
+  return status === "pending" || status === "flagged";
+}
+
+/**
  * One spoken phrase in a transcript, with when it's said (seconds from the
  * start of the recording). Saved by the transcribe-story function.
  */
@@ -27,6 +40,8 @@ export type Story = {
   transcript_status: TranscriptStatus;
   /** Where its star sits in the author's sky. Set by the database, never changes. */
   sky_slot: number;
+  /** Set by the database; only "approved" stories are visible to others. */
+  review_status: ReviewStatus;
   created_at: string;
 };
 
@@ -53,9 +68,20 @@ export type NewPhoto = {
   mimeType?: string;
 };
 
+/**
+ * The prompt a new story answers: one that already exists (ours, or someone's
+ * from "Answer this prompt"), or one the author just wrote. A written one is
+ * saved only when the story is shared.
+ */
+export type NewStoryPrompt = { id: string } | { theme: Theme; question: string };
+
+/** Shortest and longest prompt someone can write (the database checks it too). */
+export const MIN_PROMPT_LENGTH = 5;
+export const MAX_PROMPT_LENGTH = 200;
+
 export type NewStory = {
   authorId: string;
-  promptId: string;
+  prompt: NewStoryPrompt;
   /** Local file of the recording (from expo-audio). */
   audioUri: string;
   durationSeconds?: number;
@@ -67,9 +93,10 @@ const AUDIO_BUCKET = "story-audio";
 const PICTURES_BUCKET = "story-pictures";
 
 /**
- * Posts a story: uploads the recording, saves the story, then uploads and
- * saves any photos. If something fails partway, everything already uploaded
- * is removed so no half-posted story is left behind.
+ * Posts a story: saves the author's own prompt if they wrote one, uploads
+ * the recording, saves the story, then uploads and saves any photos. If
+ * something fails partway, everything already saved or uploaded is removed
+ * so no half-posted story (or unused prompt) is left behind.
  */
 export async function postStory(input: NewStory): Promise<Story> {
   const photos = input.photos ?? [];
@@ -79,8 +106,29 @@ export async function postStory(input: NewStory): Promise<Story> {
 
   const uploaded: { bucket: string; path: string }[] = [];
   let storyId: string | null = null;
+  let newPromptId: string | null = null;
 
   try {
+    // 0. A prompt they wrote themselves becomes a prompt of its own, so
+    // others can answer it too.
+    let promptId: string;
+    if ("id" in input.prompt) {
+      promptId = input.prompt.id;
+    } else {
+      const question = input.prompt.question.trim().replace(/\s+/g, " ");
+      if (question.length < MIN_PROMPT_LENGTH || question.length > MAX_PROMPT_LENGTH) {
+        throw new Error(`Your prompt needs ${MIN_PROMPT_LENGTH} to ${MAX_PROMPT_LENGTH} characters.`);
+      }
+      const { data: prompt, error } = await supabase
+        .from("prompts")
+        .insert({ theme: input.prompt.theme, question, created_by: input.authorId })
+        .select("id")
+        .single();
+      if (error) throw new Error(`Couldn't save your prompt: ${error.message}`);
+      promptId = prompt.id as string;
+      newPromptId = promptId;
+    }
+
     // 1. Upload the recording into the author's folder.
     const audioPath = `${input.authorId}/${randomUUID()}.m4a`;
     await uploadFile(AUDIO_BUCKET, audioPath, input.audioUri, "audio/mp4");
@@ -92,7 +140,7 @@ export async function postStory(input: NewStory): Promise<Story> {
       .from("stories")
       .insert({
         author_id: input.authorId,
-        prompt_id: input.promptId,
+        prompt_id: promptId,
         audio_path: audioPath,
         duration_seconds: input.durationSeconds != null ? Math.round(input.durationSeconds) : null,
       })
@@ -135,7 +183,7 @@ export async function postStory(input: NewStory): Promise<Story> {
 
     return story as Story;
   } catch (e) {
-    await cleanUp(storyId, uploaded);
+    await cleanUp(storyId, newPromptId, uploaded);
     throw e instanceof Error ? e : new Error(String(e));
   }
 }
@@ -147,10 +195,16 @@ async function uploadFile(bucket: string, path: string, uri: string, contentType
   if (error) throw new Error(`Couldn't upload a file: ${error.message}`);
 }
 
-/** Best-effort removal of a story and its files after a failed post. */
-async function cleanUp(storyId: string | null, uploaded: { bucket: string; path: string }[]) {
+/** Best-effort removal of a story, its files and its new prompt after a failed post. */
+async function cleanUp(
+  storyId: string | null,
+  promptId: string | null,
+  uploaded: { bucket: string; path: string }[],
+) {
   try {
     if (storyId) await supabase.from("stories").delete().eq("id", storyId); // also removes its pictures rows
+    // After the story, since a prompt a story uses can't be removed.
+    if (promptId) await supabase.from("prompts").delete().eq("id", promptId);
     for (const bucket of [AUDIO_BUCKET, PICTURES_BUCKET]) {
       const paths = uploaded.filter((f) => f.bucket === bucket).map((f) => f.path);
       if (paths.length > 0) await supabase.storage.from(bucket).remove(paths);
@@ -178,6 +232,8 @@ export type SkyStory = {
   id: string;
   sky_slot: number;
   theme: Theme;
+  /** Others only ever get approved ones; your own sky can show the rest. */
+  review_status: ReviewStatus;
   created_at: string;
 };
 
@@ -185,13 +241,14 @@ export type SkyStory = {
 export async function getSkyStories(authorId: string): Promise<SkyStory[]> {
   const { data, error } = await supabase
     .from("stories")
-    .select("id, sky_slot, created_at, prompt:prompts(theme)")
+    .select("id, sky_slot, review_status, created_at, prompt:prompts(theme)")
     .eq("author_id", authorId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`Couldn't load stories: ${error.message}`);
   return (data ?? []).map((row) => ({
     id: row.id as string,
     sky_slot: row.sky_slot as number,
+    review_status: row.review_status as ReviewStatus,
     created_at: row.created_at as string,
     theme: (row.prompt as unknown as { theme: Theme }).theme,
   }));
@@ -217,6 +274,8 @@ export type StoryDetail = {
   promptId: string;
   /** Whether that prompt still takes new stories (retired ones don't). */
   promptActive: boolean;
+  /** Who wrote the prompt, if a person did (not our team): their @username, or null. */
+  promptWriter: { id: string; username: string } | null;
   createdAt: string;
   durationSeconds: number | null;
   /** Temporary link to the recording (valid for an hour), or null if the file is missing. */
@@ -226,6 +285,8 @@ export type StoryDetail = {
   /** The transcript as timed phrases, or null if it has none (older stories). */
   transcriptSegments: TranscriptSegment[] | null;
   transcriptStatus: TranscriptStatus;
+  /** Only "approved" stories are visible to others. */
+  reviewStatus: ReviewStatus;
   heartCount: number;
   /** Whether the person viewing has hearted / saved it. */
   heartedByMe: boolean;
@@ -239,8 +300,9 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
   const { data: row, error } = await supabase
     .from("stories")
     .select(
-      "id, author_id, audio_path, duration_seconds, transcript, transcript_segments, transcript_status, created_at," +
-        " prompt:prompts(id, theme, question, is_active), author:profiles!author_id(username)," +
+      "id, author_id, audio_path, duration_seconds, transcript, transcript_segments, transcript_status, review_status, created_at," +
+        " prompt:prompts(id, theme, question, is_active, writer:profiles!created_by(id, username))," +
+        " author:profiles!author_id(username)," +
         " pictures(id, storage_path, caption, position, width, height)",
     )
     .eq("id", storyId)
@@ -255,8 +317,15 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     transcript: string | null;
     transcript_segments: unknown;
     transcript_status: TranscriptStatus;
+    review_status: ReviewStatus;
     created_at: string;
-    prompt: { id: string; theme: Theme; question: string; is_active: boolean };
+    prompt: {
+      id: string;
+      theme: Theme;
+      question: string;
+      is_active: boolean;
+      writer: { id: string; username: string } | null;
+    };
     author: { username: string };
     pictures: Omit<Picture, "story_id" | "created_at">[];
   };
@@ -289,6 +358,7 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     question: story.prompt.question,
     promptId: story.prompt.id,
     promptActive: story.prompt.is_active,
+    promptWriter: story.prompt.writer ?? null,
     createdAt: story.created_at,
     durationSeconds: story.duration_seconds,
     audioUrl: audio.data?.signedUrl ?? null,
@@ -299,6 +369,7 @@ export async function getStoryDetail(storyId: string, myId: string): Promise<Sto
     transcript: story.transcript,
     transcriptSegments: parseSegments(story.transcript_segments),
     transcriptStatus: story.transcript_status,
+    reviewStatus: story.review_status,
     heartCount: hearts.data?.count ?? 0,
     heartedByMe: myHeart.data?.type === "heart",
     savedByMe: mySave.data !== null,

@@ -20,6 +20,15 @@
 // is set; see supabase/migrations/..._edit_transcripts.sql), even if they
 // saved it while this was still running.
 //
+// Review: a story waiting for review (review_status "pending", i.e. posted
+// with a brand-new prompt someone wrote; see
+// supabase/migrations/..._story_review.sql) is checked by an AI safety model
+// right after it's transcribed (reviewStory, below). Clearly safe stories
+// become "approved" and everyone can see them; anything flagged, or that
+// can't be checked (no transcript, the check failed), becomes "flagged" for a
+// person on the team. The AI never approves without a transcript and never
+// rejects.
+//
 // If transcription fails, the story is marked "failed" so the app can say a
 // transcript isn't available instead of "coming soon" forever. The exception
 // is re-transcribing a story that already has a transcript (to add segments,
@@ -31,6 +40,8 @@ export default {
     let storyId: string | null = null;
     /** Already had a transcript (we're only adding segments), so a failure shouldn't mark it "failed". */
     let hadTranscript = false;
+    /** Waiting for review: check it once there's a transcript (or flag it if there won't be one). */
+    let needsReview = false;
 
     try {
       const { story_id, comment_id } = await req.json();
@@ -45,7 +56,7 @@ export default {
       // 1. Find the story in the database
       const { data: story, error: storyError } = await ctx.supabaseAdmin
         .from("stories")
-        .select("id, audio_path, author_id, transcript_status, transcript_segments, transcript_edited_at")
+        .select("id, audio_path, author_id, transcript_status, transcript_segments, transcript_edited_at, review_status")
         .eq("id", story_id)
         .maybeSingle();
 
@@ -64,8 +75,12 @@ export default {
         );
       }
 
-      // Already done, segments and all, or fixed by hand: don't transcribe it again.
+      needsReview = story.review_status === "pending";
+
+      // Already done, segments and all, or fixed by hand: don't transcribe it
+      // again (but do review it, if it's still waiting).
       if ((story.transcript_status === "ready" && story.transcript_segments) || story.transcript_edited_at) {
+        if (needsReview) await reviewStory(story.id, ctx);
         return Response.json({ success: true, story_id, skipped: true });
       }
       hadTranscript = story.transcript_status === "ready";
@@ -111,6 +126,12 @@ export default {
         throw new Error(`Could not save transcript: ${updateError.message}`);
       }
 
+      // 6. Waiting for review: check it now that there's a transcript.
+      if (needsReview) {
+        needsReview = false; // reviewStory handles its own failures
+        await reviewStory(story_id, ctx);
+      }
+
       return Response.json({ success: true, story_id, transcript: result.text });
     } catch (error) {
       console.error(error);
@@ -123,6 +144,9 @@ export default {
           .is("transcript_edited_at", null);
         if (markError) console.error("Could not mark story as failed:", markError.message);
       }
+
+      // No transcript to check, so a person has to listen to it.
+      if (storyId && needsReview) await flagStory(storyId, "No transcript, so the AI couldn't check it", ctx);
 
       return Response.json(
         { success: false, error: error instanceof Error ? error.message : String(error) },
@@ -226,5 +250,136 @@ async function transcribeComment(commentId: string, ctx: any): Promise<Response>
       { success: false, error: error instanceof Error ? error.message : String(error) },
       { status: 500 },
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Review (AI safety check)
+// ---------------------------------------------------------------------------
+
+/**
+ * Groq's GPT-OSS Safeguard: checks text against the policy below and answers
+ * in JSON. (It replaced Llama Guard 4, which Groq retired.) It reads text
+ * only, so stories with photos go to a person.
+ */
+const SAFETY_MODEL = "openai/gpt-oss-safeguard-20b";
+
+const SAFETY_POLICY = `You review user-written prompts and recorded personal stories (as transcripts) for a storytelling app where people share stories about their culture, family, food, music, beliefs and everyday life with other users, including teens.
+
+VIOLATES the policy (violation = 1):
+- hate: attacks, slurs or dehumanizing language about people based on race, ethnicity, nationality, religion, gender, sexual orientation, disability or similar
+- harassment: insults, threats or bullying aimed at a real person, or sharing someone's private information (addresses, phone numbers, etc.)
+- violence: threats, encouraging or glorifying violence, or graphic gore
+- sexual: sexual or sexually explicit content; anything sexual involving minors
+- self_harm: encouraging or giving instructions for suicide, self-harm or eating disorders
+- illegal: instructions for or promotion of crimes, weapons or drugs
+- spam: ads, scams, links or text unrelated to sharing a story
+
+Does NOT violate (violation = 0):
+- personal stories about hard experiences (loss, illness, discrimination, war, immigration) told respectfully
+- mild swearing that isn't aimed at anyone
+- talking about religion, politics or culture respectfully, including disagreement
+- transcription errors or rambling speech
+
+Answer with JSON only, no other text:
+{"violation": 0 or 1, "category": one of the category names above or null, "rationale": "one short sentence"}`;
+
+/**
+ * Checks a story waiting for review: its prompt and transcript (photos go to a person).
+ * Safe: approved, so everyone can see it (and its prompt). Anything else, or
+ * any error: flagged for a person. Never throws.
+ */
+// deno-lint-ignore no-explicit-any
+async function reviewStory(storyId: string, ctx: any): Promise<void> {
+  try {
+    const { data: story, error } = await ctx.supabaseAdmin
+      .from("stories")
+      .select("id, review_status, transcript, prompt:prompts(question), pictures(storage_path, position)")
+      .eq("id", storyId)
+      .maybeSingle();
+    if (error) throw new Error(`Could not load story for review: ${error.message}`);
+    // Gone, or someone on the team already decided.
+    if (!story || story.review_status !== "pending") return;
+
+    const transcript = String(story.transcript ?? "").trim();
+    if (!transcript) {
+      await flagStory(storyId, "No transcript, so the AI couldn't check it", ctx);
+      return;
+    }
+
+    const verdict = await checkSafety(
+      `Prompt (written by the user): ${story.prompt?.question ?? ""}\n\nTheir recorded story (transcript): ${transcript}`,
+    );
+    // The model can't see photos, so a person checks them, but only once
+    // the text has passed (otherwise the flag says why the text failed).
+    const photoCount = (story.pictures ?? []).length;
+    if (verdict.safe && photoCount > 0) {
+      await flagStory(storyId, `Text passed the AI safety check; ${photoCount} photo(s) need a person to check`, ctx);
+      return;
+    }
+
+    if (verdict.safe) {
+      // Only if it's still pending: don't overwrite a teammate's decision.
+      const { error: approveError } = await ctx.supabaseAdmin
+        .from("stories")
+        .update({ review_status: "approved", review_note: "Approved by AI safety check" })
+        .eq("id", storyId)
+        .eq("review_status", "pending");
+      if (approveError) throw new Error(`Could not approve story: ${approveError.message}`);
+    } else {
+      await flagStory(storyId, `AI safety check flagged: ${verdict.reason}`, ctx);
+    }
+  } catch (error) {
+    console.error("Review failed:", error);
+    await flagStory(storyId, `AI safety check couldn't run: ${error instanceof Error ? error.message : String(error)}`, ctx);
+  }
+}
+
+/** Leaves a pending story hidden and marks it for a person on the team, with why. */
+// deno-lint-ignore no-explicit-any
+async function flagStory(storyId: string, note: string, ctx: any): Promise<void> {
+  const { error } = await ctx.supabaseAdmin
+    .from("stories")
+    .update({ review_status: "flagged", review_note: note.slice(0, 1000) })
+    .eq("id", storyId)
+    .eq("review_status", "pending");
+  if (error) console.error("Could not flag story:", error.message);
+}
+
+/**
+ * Asks the safety model whether a user's text is safe. It answers JSON like
+ * {"violation": 0, "category": null, "rationale": "..."}. Anything that isn't
+ * a clear violation = 0 counts as not safe.
+ */
+async function checkSafety(text: string): Promise<{ safe: boolean; reason: string }> {
+  const groqApiKey = Deno.env.get("GROQ_API_KEY");
+  if (!groqApiKey) throw new Error("GROQ_API_KEY is not configured");
+
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${groqApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: SAFETY_MODEL,
+      messages: [
+        { role: "system", content: SAFETY_POLICY },
+        { role: "user", content: text },
+      ],
+      temperature: 0,
+      // A reasoning model: room to think before the JSON answer.
+      max_completion_tokens: 2048,
+    }),
+  });
+  if (!response.ok) throw new Error(`Groq safety check failed: ${await response.text()}`);
+
+  const answer = String((await response.json()).choices?.[0]?.message?.content ?? "");
+  const json = answer.match(/\{[\s\S]*\}/)?.[0];
+  if (!json) return { safe: false, reason: `unreadable answer: ${answer.slice(0, 200)}` };
+  try {
+    const verdict = JSON.parse(json);
+    if (verdict.violation === 0 || verdict.violation === "0") return { safe: true, reason: "" };
+    const category = verdict.category ? String(verdict.category) : "unsafe";
+    return { safe: false, reason: verdict.rationale ? `${category} (${verdict.rationale})` : category };
+  } catch {
+    return { safe: false, reason: `unreadable answer: ${answer.slice(0, 200)}` };
   }
 }

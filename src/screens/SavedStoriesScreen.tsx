@@ -27,7 +27,7 @@ import { FilterChips, filterSummary, parseTopicsParam, SearchBar, searchKey } fr
 import { SkyBackground } from "../components/SkyBackground";
 import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
-import { THEMES, themeLabel, type Theme } from "../constants/themes";
+import { STORY_THEMES, themeLabel, type Theme } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import { getMySavedStories, setSaved, type SavedStory } from "../data/reactions";
 import { useUserId } from "../lib/auth";
@@ -51,7 +51,7 @@ export default function SavedStoriesScreen() {
 
   const counts = useMemo(() => {
     const c: Partial<Record<Theme, number>> = {};
-    for (const t of THEMES) c[t.id] = 0;
+    for (const t of STORY_THEMES) c[t.id] = 0;
     for (const s of stories ?? []) c[s.theme] = (c[s.theme] ?? 0) + 1;
     return c;
   }, [stories]);

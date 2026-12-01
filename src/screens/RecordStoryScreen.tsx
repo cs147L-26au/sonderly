@@ -2,6 +2,14 @@
  * Record your story (Journey B), opened from Continue on the Share tab's
  * prompt page (src/app/(tabs)/share/index.tsx).
  *
+ * The prompt is either an existing one (`promptId`: ours, or someone's from
+ * "Answer this prompt") or one the person just wrote on the Share tab (no
+ * `promptId`, only `question` and `theme`, which is "other" if they didn't
+ * pick a topic). A written prompt is saved only when the story is shared.
+ * A story with a brand-new prompt has to be reviewed before others can see
+ * it, so sharing one shows "Your story is under review"
+ * (src/components/ReviewModal.tsx) instead of "Story shared".
+ *
  * Laid out like the reply page (src/screens/ReplyScreen.tsx), with the same
  * recording controls (src/components/VoiceRecorder.tsx): the prompt card at
  * the top, your star in the middle, the Photos / Notes action row, a timer or
@@ -67,8 +75,9 @@ import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
 import { themeLabel, type Theme } from "../constants/themes";
 import { typography } from "../constants/typography";
+import { ReviewModal } from "../components/ReviewModal";
 import { pickRecordingMessage } from "../data/recordingMessages";
-import { MAX_PHOTOS, postStory, type NewPhoto, type StoryPhoto } from "../data/stories";
+import { MAX_PHOTOS, postStory, type NewPhoto, type NewStoryPrompt, type StoryPhoto } from "../data/stories";
 import { useUserId } from "../lib/auth";
 import { TourTarget, useTouring } from "../lib/tour";
 import { useReduceMotion } from "../lib/useReduceMotion";
@@ -110,14 +119,15 @@ type Panel = "photos" | "notes";
 export default function RecordStoryScreen() {
   const router = useRouter();
   const { promptId, theme, question, inspiredBy } = useLocalSearchParams<{
-    promptId: string;
+    /** Left out for a prompt the person wrote themselves. */
+    promptId?: string;
     theme: Theme;
     question: string;
     /** Set when opened from someone's story: whose story the prompt came from. */
     inspiredBy?: string;
   }>();
 
-  if (!promptId || !question) {
+  if (!question || !theme) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.plum }}>
         {/* First, so the sky also runs under the top bar. */}
@@ -138,7 +148,7 @@ export default function RecordStoryScreen() {
       {/* First, so the sky also runs under the top bar. */}
       <SkyBackground />
       <Composer
-        promptId={promptId}
+        prompt={promptId ? { id: promptId } : { theme, question }}
         theme={theme}
         question={question}
         inspiredBy={inspiredBy}
@@ -154,7 +164,7 @@ export default function RecordStoryScreen() {
 }
 
 type ComposerProps = {
-  promptId: string;
+  prompt: NewStoryPrompt;
   theme: Theme;
   question: string;
   inspiredBy?: string;
@@ -162,13 +172,15 @@ type ComposerProps = {
   onShared: () => void;
 };
 
-function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }: ComposerProps) {
+function Composer({ prompt, theme, question, inspiredBy, onCancel, onShared }: ComposerProps) {
   const userId = useUserId();
   const [photos, setPhotos] = useState<NewPhoto[]>([]);
   const [notes, setNotes] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [sending, setSending] = useState(false);
+  /** Shared, but hidden from others until it's approved. */
+  const [inReview, setInReview] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   /** Whether your recording is playing back, so the star can breathe along. */
   const [previewPlaying, setPreviewPlaying] = useState(false);
@@ -265,14 +277,15 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
     try {
       const finished = isRecording ? await stopRecording() : recording;
       if (!finished) throw new Error("Your recording didn't save. Try recording again.");
-      await postStory({
+      const story = await postStory({
         authorId: userId,
-        promptId,
+        prompt,
         audioUri: finished.uri,
         durationSeconds: finished.durationSeconds,
         photos,
       });
-      Alert.alert("Story shared", "It's a new star in your sky.", [{ text: "OK", onPress: onShared }]);
+      if (story.review_status !== "approved") setInReview(true);
+      else Alert.alert("Story shared", "It's a new star in your sky.", [{ text: "OK", onPress: onShared }]);
     } catch (e) {
       Alert.alert("Couldn't share your story", e instanceof Error ? e.message : String(e));
     } finally {
@@ -463,6 +476,14 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
           </View>
         </KeyboardAvoidingView>
       </View>
+
+      <ReviewModal
+        visible={inReview}
+        onClose={() => {
+          setInReview(false);
+          onShared();
+        }}
+      />
     </>
   );
 }

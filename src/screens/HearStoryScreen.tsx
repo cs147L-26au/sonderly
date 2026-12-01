@@ -24,6 +24,9 @@
  * Comment opens the reply page (src/screens/ReplyScreen.tsx), or on your own
  * story, the comments others left on it (src/screens/StoryCommentsScreen.tsx).
  *
+ * Your own story that others can't see yet (it's waiting for review, or
+ * wasn't approved) says so in a line above the prompt card.
+ *
  * Save adds the story to your Saved Stories (the bookmark on Your Stories).
  *
  * Not wired up yet: hearts. The earlier story page,
@@ -64,7 +67,7 @@ import { colors } from "../constants/colors";
 import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
 import { setSaved as saveStory } from "../data/reactions";
-import { deleteStory, getStoryDetail, updateStoryTranscript, type StoryDetail } from "../data/stories";
+import { deleteStory, getStoryDetail, isInReview, updateStoryTranscript, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
 import { TourTarget } from "../lib/tour";
 
@@ -277,6 +280,17 @@ function Player({ story }: { story: StoryDetail }) {
     >
       {/* Prompt card, then the star (or the transcript in its place) */}
       <View style={{ flex: 1 }}>
+        {/* Your story, hidden from others until it's approved. */}
+        {isMine && story.reviewStatus !== "approved" && (
+          <Text
+            style={[typography.caption, { color: colors.daffodil, textAlign: "center", marginBottom: spacing.xs }]}
+            accessibilityRole="text"
+          >
+            {isInReview(story.reviewStatus)
+              ? "Under review: only you can see this story"
+              : "Not approved: only you can see this story"}
+          </Text>
+        )}
         <View
           style={{
             backgroundColor: CARD,
@@ -288,6 +302,12 @@ function Player({ story }: { story: StoryDetail }) {
           }}
         >
           <Text style={typography.body}>{story.question}</Text>
+          {/* A prompt someone else wrote (not us, not this story's author): give them credit. */}
+          {story.promptWriter && story.promptWriter.id !== story.authorId && (
+            <Text style={[typography.caption, { marginTop: spacing.xxs }]}>
+              Prompt by @{story.promptWriter.username}
+            </Text>
+          )}
           {/* Someone else's story: answer the same question with your own. */}
           {canAnswerPrompt && (
             <Pressable
