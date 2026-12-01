@@ -25,13 +25,17 @@ export function starScaleAt(seconds: number) {
 
 /** Smallest a star gets in the sky (stories under 0:30), compared with the usual size. */
 const SKY_MIN_SCALE = 0.75;
+/** How much each 30-second step adds in the sky. */
+const SKY_STEP_SCALE = 0.1875;
+/** The sky has as many steps as the record screen (the last one at 2:00). */
+const SKY_STEPS = (MAX_STAR_SCALE - START_SCALE) / STEP_SCALE;
 
 /**
- * The star's size in the sky, compared with the usual sky star size. The
- * same steps as starScaleAt, spread evenly from SKY_MIN_SCALE up to
- * MAX_STAR_SCALE: 0.75, 0.875, 1 (usual) at 1:00, 1.125, and 1.25 from 2:00 on.
+ * The star's size in the sky, compared with the usual sky star size. Steps
+ * up every 30 seconds like starScaleAt: 0.75, 0.9375, 1.125, 1.3125, and
+ * 1.5 from 2:00 on (48, 60, 72, 84, 96 at the usual 64).
  */
 export function skyStarScaleAt(seconds: number) {
-  const fromSmallest = (starScaleAt(seconds) - START_SCALE) / (MAX_STAR_SCALE - START_SCALE);
-  return SKY_MIN_SCALE + fromSmallest * (MAX_STAR_SCALE - SKY_MIN_SCALE);
+  const steps = Math.min(Math.floor(seconds / GROW_EVERY_SECONDS), SKY_STEPS);
+  return SKY_MIN_SCALE + steps * SKY_STEP_SCALE;
 }

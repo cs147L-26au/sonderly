@@ -68,7 +68,7 @@ const DRAW_MS = 1400;
  *
  * A star's size comes from how long its story is, the same way your star
  * grows while you record (src/lib/starSize.ts): one step every 30 seconds,
- * from 48 (under 0:30) to 80 (2:00 or longer), with STAR_SIZE (64) at 1:00.
+ * from 48 (under 0:30) to 96 (2:00 or longer).
  * Each star stays centered on its spot, with its label just under it.
  *
  * With a topic filter on (`highlightThemes`), the other topics' stars and
