@@ -32,7 +32,12 @@
  *   record, pause, finish, add photos, share, then see your new star.
  *   Optional: "Not now" at the end of Part 1, and it can be started any
  *   time with useTour().startTour("recording") from a button the team adds.
+ * - "replies" (Part 3): follows Part 2. @sonderly leaves a first comment on
+ *   the new story (supabase/migrations/..._welcome_reply.sql), then the tour
+ *   shows the bell, the comment, and how to reply, and ends with a
+ *   congratulations card.
  */
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { usePathname } from "expo-router";
 import {
   createContext,
@@ -61,15 +66,31 @@ import {
 import { colors } from "../constants/colors";
 import { minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
+import { requestWelcomeReply } from "../data/comments";
 import { getMyProfile, markOnboarded } from "../data/profiles";
 import { useUserId } from "./auth";
+
+/** Key for the on-phone backup of "this person has seen the tour". */
+const doneKey = (userId: string) => `sonderly.tourDone.${userId}`;
+
+/**
+ * Saves that someone has seen the tour: on their profile (so it holds on
+ * any phone), plus on this phone as a backup if the network save fails.
+ */
+function saveDone(userId: string) {
+  AsyncStorage.setItem(doneKey(userId), "1").catch(() => {});
+  markOnboarded(userId).catch((e: Error) => console.warn(e.message));
+}
 
 // ---------------------------------------------------------------------------
 // Steps
 // ---------------------------------------------------------------------------
 
-/** The two tours: the basics (Part 1), and sharing your first story (Part 2). */
-export type TourName = "basics" | "recording";
+/** Where people can start the tour again (see the bottom of Your Stories). */
+export const REPLAY_HINT = "You can replay this tour anytime: tap Replay tour at the bottom of Your Stories.";
+
+/** The three tours: the basics (Part 1), sharing your first story (Part 2), and replies (Part 3). */
+export type TourName = "basics" | "recording" | "replies";
 
 /** What a tip button does. */
 type TourAction =
@@ -79,7 +100,9 @@ type TourAction =
   /** Jumps ahead to the step with this id, e.g. skipping the photo steps. */
   | { goTo: string }
   /** Switches to another tour, from its first step. */
-  | { start: TourName };
+  | { start: TourName }
+  /** Asks @sonderly for a first comment on your story, then moves on. */
+  | "welcomeReply";
 
 type TourStep = {
   id: string;
@@ -111,7 +134,7 @@ const BASICS: TourStep[] = [
     id: "welcome",
     kind: "card",
     title: (u) => `Welcome, @${u}`,
-    body: "Want a quick look around? It takes about a minute.",
+    body: "Want a quick look around? The tour has 3 short parts, and you can skip anytime.",
     primary: { label: "Start tour", action: "next" },
   },
   {
@@ -185,10 +208,17 @@ const BASICS: TourStep[] = [
   {
     id: "part-2",
     kind: "card",
-    title: "Part 2: share your first story",
+    title: "Share your first story",
     body: "Want us to walk you through recording, adding photos and sharing? You can also do this later.",
     primary: { label: "Show me how", action: { start: "recording" } },
-    secondary: { label: "Not now", action: "finish" },
+    secondary: { label: "Not now", action: { goTo: "basics-done" } },
+  },
+  {
+    id: "basics-done",
+    kind: "card",
+    title: "Congratulations, you're all set!",
+    body: `You know your way around Sonderly. Whenever you're ready, tap Add to share your first story. ${REPLAY_HINT}`,
+    primary: { label: "Start exploring", action: "finish" },
   },
 ];
 
@@ -276,14 +306,62 @@ const RECORDING: TourStep[] = [
     target: "home-sky",
     title: "There's your first star",
     body: "Tap it anytime to listen back or see who replied.",
-    primary: { label: "Done", action: "finish" },
+    primary: { label: "Next", action: { start: "replies" } },
   },
 ];
 
-const TOURS: Record<TourName, TourStep[]> = { basics: BASICS, recording: RECORDING };
+const REPLIES: TourStep[] = [
+  {
+    id: "part-3",
+    kind: "card",
+    title: "Someone wants to hear more",
+    body: "When people listen to your story, they can ask questions. Let's see what a reply looks like. @sonderly will leave the first one.",
+    primary: { label: "Show me", action: "welcomeReply" },
+    secondary: { label: "Not now", action: { goTo: "congrats" } },
+  },
+  {
+    id: "bell",
+    kind: "tap",
+    target: "home-bell",
+    title: "You have a new comment",
+    body: "The red dot on the bell means something new. Tap the bell.",
+    arriveAt: (p) => p.endsWith("/activity"),
+  },
+  {
+    id: "open-comment",
+    kind: "tap",
+    target: "notifications-list",
+    title: "Tap @sonderly's comment",
+    body: "Tap it to read what they said.",
+  },
+  {
+    id: "reply-back",
+    kind: "info",
+    target: "notifications-list",
+    title: "Write back anytime",
+    body: "Tap Reply to answer by voice or in writing. Your conversation stays here, so you can always come back to it.",
+  },
+  {
+    id: "congrats",
+    kind: "card",
+    title: "Congratulations, you're all set!",
+    body: `You've heard a story, shared your own, and seen how replies work. Welcome to Sonderly. We can't wait to hear more from you. ${REPLAY_HINT}`,
+    primary: { label: "Start exploring", action: "finish" },
+  },
+];
+
+const TOURS: Record<TourName, TourStep[]> = { basics: BASICS, recording: RECORDING, replies: REPLIES };
 
 /** Steps that count toward "2 of 8" in each tour (cards don't). */
 const counted = (tour: TourName) => TOURS[tour].filter((s) => s.kind !== "card");
+
+/** Shown above every tip, so people know how far along they are. */
+const PART_LABEL: Record<TourName, string> = {
+  basics: "Part 1 of 3",
+  recording: "Part 2 of 3",
+  replies: "Part 3 of 3",
+};
+
 
 // ---------------------------------------------------------------------------
 // State
@@ -299,11 +377,22 @@ type TourContextValue = {
    */
   startTour: (tour: TourName) => void;
   register: (id: string, target: Registered) => () => void;
+  /** Goes up when the tour adds data (the @sonderly comment), so screens can reload. */
+  dataVersion: number;
   /** Called by a TourTarget when it's tapped. */
   notifyTap: (id: string) => void;
 };
 
 const TourContext = createContext<TourContextValue | null>(null);
+
+/**
+ * A number that changes when the tour adds something (like @sonderly's
+ * comment). Add it to a screen's reload dependencies so it refreshes while
+ * open. Always 0 outside the tour.
+ */
+export function useTourDataVersion() {
+  return useContext(TourContext)?.dataVersion ?? 0;
+}
 
 export function useTour() {
   const value = useContext(TourContext);
@@ -328,7 +417,21 @@ export function TourProvider({ children }: { children: ReactNode }) {
       .then((p) => {
         if (cancelled || !p) return;
         setUsername(p.username);
-        if (!p.onboarded_at) setPosition({ tour: "basics", index: 0 });
+        // Only a real "not seen yet" (null) starts it. If the column is
+        // missing (migration not run), don't show it every launch.
+        if (p.onboarded_at !== null) return;
+        // Backup on this phone, in case saving to the profile failed last time.
+        return AsyncStorage.getItem(doneKey(userId))
+          .catch(() => null)
+          .then((doneHere) => {
+            if (cancelled) return;
+            if (doneHere) {
+              // Finished here before but the profile wasn't updated: try again.
+              markOnboarded(userId).catch((e: Error) => console.warn(e.message));
+              return;
+            }
+            setPosition({ tour: "basics", index: 0 });
+          });
       })
       .catch((e: Error) => console.warn(e.message)); // no tour is better than a broken one
     return () => {
@@ -342,14 +445,35 @@ export function TourProvider({ children }: { children: ReactNode }) {
   // onboarding as seen. Doing it again later is harmless.
   const finish = useCallback(() => {
     setPosition(null);
-    markOnboarded(userId).catch((e: Error) => console.warn(e.message));
+    saveDone(userId);
   }, [userId]);
+
+  const [dataVersion, setDataVersion] = useState(0);
 
   const run = useCallback(
     (action: TourAction) => {
       if (action === "finish") return finish();
+      if (action === "welcomeReply") {
+        // Post @sonderly's comment, then show the bell. If that can't happen
+        // (no @sonderly account yet, or it failed), skip to the end.
+        requestWelcomeReply()
+          .then((id) => {
+            setDataVersion((v) => v + 1);
+            setPosition((pos) => {
+              if (!pos) return null;
+              const steps = TOURS[pos.tour];
+              const index = id ? pos.index + 1 : steps.findIndex((s) => s.id === "congrats");
+              return index >= 0 ? { tour: pos.tour, index } : null;
+            });
+          })
+          .catch((e: Error) => {
+            console.warn(e.message);
+            setPosition((pos) => pos && { tour: pos.tour, index: TOURS[pos.tour].findIndex((s) => s.id === "congrats") });
+          });
+        return;
+      }
       if (typeof action === "object" && "start" in action) {
-        markOnboarded(userId).catch((e: Error) => console.warn(e.message));
+        saveDone(userId);
         return setPosition({ tour: action.start, index: 0 });
       }
       setPosition((pos) => {
@@ -357,7 +481,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         const steps = TOURS[pos.tour];
         const index = action === "next" ? pos.index + 1 : steps.findIndex((s) => s.id === action.goTo);
         if (index < 0 || index >= steps.length) {
-          markOnboarded(userId).catch((e: Error) => console.warn(e.message));
+          saveDone(userId);
           return null;
         }
         return { tour: pos.tour, index };
@@ -394,6 +518,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const value = useMemo<TourContextValue>(
     () => ({
       startTour: (tour) => setPosition({ tour, index: 0 }),
+      dataVersion,
       register: (id, target) => {
         targets.current.set(id, target);
         return () => {
@@ -405,7 +530,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
         if (step?.kind === "tap" && !step.arriveAt && (step.advanceOnTapOf ?? step.target) === id) run("next");
       },
     }),
-    [step, run],
+    [step, run, dataVersion],
   );
 
   const steps = position ? counted(position.tour) : [];
@@ -420,6 +545,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
             key={`${position.tour}-${step.id}`}
             step={step}
             username={username}
+            part={PART_LABEL[position.tour]}
             counter={countIndex >= 0 ? `${countIndex + 1} of ${steps.length}` : null}
             measureTarget={measureTarget}
             onAction={run}
@@ -481,6 +607,8 @@ const WAIT_FOR_TARGET_MS = 1500;
 type OverlayProps = {
   step: TourStep;
   username: string;
+  /** e.g. "Part 1 of 3". */
+  part: string;
   /** e.g. "2 of 8", or null for cards. */
   counter: string | null;
   measureTarget: (cb: (rect: Rect | null) => void) => void;
@@ -488,7 +616,7 @@ type OverlayProps = {
   onSkip: () => void;
 };
 
-function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip }: OverlayProps) {
+function TourOverlay({ step, username, part, counter, measureTarget, onAction, onSkip }: OverlayProps) {
   const window = useWindowDimensions();
   const rootRef = useRef<HostInstance>(null);
   const [rect, setRect] = useState<Rect | null>(null);
@@ -531,8 +659,8 @@ function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip 
 
   // Read each tip aloud when it appears.
   useEffect(() => {
-    AccessibilityInfo.announceForAccessibility(`${title}. ${step.body}`);
-  }, [title, step.body]);
+    AccessibilityInfo.announceForAccessibility(`${part}. ${title}. ${step.body}`);
+  }, [part, title, step.body]);
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
@@ -557,13 +685,14 @@ function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip 
   const isLast = primary?.action === "finish";
   const tip = (
     <Tip
+      part={part}
       title={title}
       body={step.body}
       counter={counter}
       primary={primary && { label: primary.label, onPress: () => onAction(primary.action) }}
       secondary={step.secondary && { label: step.secondary.label, onPress: () => onAction(step.secondary!.action) }}
-      // "Not now" already ends the tour, so the Part 2 card doesn't need Skip too.
-      onSkip={isLast || (step.kind === "card" && step.secondary?.action === "finish") ? undefined : onSkip}
+      // Cards with their own "Not now" don't need Skip tour as well.
+      onSkip={isLast || (step.kind === "card" && step.secondary) ? undefined : onSkip}
     />
   );
 
@@ -633,8 +762,10 @@ function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip 
           position: "absolute",
           left: tipLeft,
           width: tipWidth,
+          // Big spots (a whole list or sky) get the tip along their bottom,
+          // so the top of the list (e.g. the newest comment) stays tappable.
           ...(huge
-            ? { top: hole.y + spacing.lg }
+            ? { bottom: window.height - (hole.y + hole.height) + spacing.lg }
             : below
               ? { top: hole.y + hole.height + spacing.sm }
               : { bottom: window.height - hole.y + spacing.sm }),
@@ -649,6 +780,8 @@ function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip 
 type TipButton = { label: string; onPress: () => void };
 
 type TipProps = {
+  /** e.g. "Part 1 of 3", shown small above the title. */
+  part: string;
   title: string;
   body: string;
   /** e.g. "2 of 8". */
@@ -661,7 +794,7 @@ type TipProps = {
   onSkip?: () => void;
 };
 
-function Tip({ title, body, counter, primary, secondary, onSkip }: TipProps) {
+function Tip({ part, title, body, counter, primary, secondary, onSkip }: TipProps) {
   const textButton = (b: TipButton) => (
     <Pressable
       key={b.label}
@@ -679,6 +812,7 @@ function Tip({ title, body, counter, primary, secondary, onSkip }: TipProps) {
       accessibilityLiveRegion="polite"
       style={{ backgroundColor: colors.blush, borderRadius: radius.md * 1.4, padding: spacing.md, gap: spacing.xxs }}
     >
+      <Text style={[typography.caption, { color: colors.plum, fontSize: 12, fontFamily: fonts.medium }]}>{part}</Text>
       <Text style={[typography.bodySmall, { fontFamily: fonts.semiBold, color: colors.plum }]} accessibilityRole="header">
         {title}
       </Text>

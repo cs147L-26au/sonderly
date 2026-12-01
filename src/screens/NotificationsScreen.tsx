@@ -23,6 +23,7 @@ import { spacing } from "../constants/spacing";
 import { typography } from "../constants/typography";
 import { getMyCommentNotifications, type StoryComment } from "../data/notifications";
 import { useUserId } from "../lib/auth";
+import { TourTarget } from "../lib/tour";
 
 export default function NotificationsScreen() {
   const router = useRouter();
@@ -66,6 +67,7 @@ export default function NotificationsScreen() {
         <Breadcrumbs />
 
         {comments ? (
+          <TourTarget id="notifications-list" style={{ flex: 1 }}>
           <CommentList
             comments={comments}
             onReadChange={setRead}
@@ -77,6 +79,7 @@ export default function NotificationsScreen() {
               load().finally(() => setRefreshing(false));
             }}
           />
+          </TourTarget>
         ) : (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl }}>
             {error ? (
