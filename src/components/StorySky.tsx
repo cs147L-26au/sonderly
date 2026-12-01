@@ -18,7 +18,7 @@ import {
   layoutSky,
   STAR_SIZE,
 } from "../lib/skyLayout";
-import { starScaleAt } from "../lib/starSize";
+import { skyStarScaleAt } from "../lib/starSize";
 import { useReduceMotion } from "../lib/useReduceMotion";
 import { StarIcon } from "./StarIcon";
 
@@ -67,9 +67,9 @@ const DRAW_MS = 1400;
  * The constellations are only decoration: tapping a star opens its story.
  *
  * A star's size comes from how long its story is, the same way your star
- * grows while you record (src/lib/starSize.ts): STAR_SIZE is the usual size
- * (1:30), short stories are smaller and 2:00 or longer a little bigger. Each
- * star stays centered on its spot, with its label just under it.
+ * grows while you record (src/lib/starSize.ts): one step every 30 seconds,
+ * from 48 (under 0:30) to 80 (2:00 or longer), with STAR_SIZE (64) at 1:00.
+ * Each star stays centered on its spot, with its label just under it.
  *
  * With a topic filter on (`highlightThemes`), the other topics' stars and
  * lines fade and the chosen constellations get brighter.
@@ -310,7 +310,7 @@ const BREATHE_MS = [2800, 3300, 3900];
  * usual size (every new story saves its length, so this is rare).
  */
 function skyStarSize(story: SkyStory) {
-  return story.duration_seconds == null ? STAR_SIZE : STAR_SIZE * starScaleAt(story.duration_seconds);
+  return story.duration_seconds == null ? STAR_SIZE : STAR_SIZE * skyStarScaleAt(story.duration_seconds);
 }
 
 /** A story's star, slowly growing and shrinking a little, like it's breathing. */
@@ -370,15 +370,11 @@ const BADGE_SIZE = 22;
  */
 const BADGE_CENTER = { x: 0.78, y: 0.22 };
 
-/** Small stars place their badge as if they were this big, so it doesn't cover the star. */
-const BADGE_MIN_STAR = 40;
-
 /** Where the badge goes on a star of this size (the star's box is at the top of its item). */
 function badgePosition(size: number) {
-  const box = Math.max(size, BADGE_MIN_STAR);
   return {
-    left: (LABEL_WIDTH - box) / 2 + box * BADGE_CENTER.x - BADGE_SIZE / 2,
-    top: (size - box) / 2 + box * BADGE_CENTER.y - BADGE_SIZE / 2,
+    left: (LABEL_WIDTH - size) / 2 + size * BADGE_CENTER.x - BADGE_SIZE / 2,
+    top: size * BADGE_CENTER.y - BADGE_SIZE / 2,
   };
 }
 
