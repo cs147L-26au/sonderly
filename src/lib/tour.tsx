@@ -216,11 +216,19 @@ const RECORDING: TourStep[] = [
     arriveAt: (p) => p.endsWith("/record"),
   },
   {
+    id: "heads-up",
+    kind: "info",
+    target: "record-main",
+    title: "Next, you'll record your voice",
+    body: "Recording starts as soon as you tap this pink button. Nothing is shared until you finish and confirm.",
+    primary: { label: "I'm ready", action: "next" },
+  },
+  {
     id: "record",
     kind: "tap",
     target: "record-main",
     title: "Tap to start recording",
-    body: "The first time, your phone asks to use the microphone.",
+    body: "The first time, your phone asks to use the microphone. Recording begins right after.",
   },
   {
     id: "recording",
@@ -463,6 +471,8 @@ export function TourTarget({ id, style, children }: TourTargetProps) {
 const DIM = "rgba(12, 6, 12, 0.66)";
 /** Space between the target and the spotlight ring. */
 const RING_PAD = 6;
+/** The ring never gets closer than this to the screen's edges. */
+const SCREEN_INSET = 4;
 const TIP_MAX_WIDTH = 300;
 const EDGE = spacing.md;
 /** How long to wait for a step's target before showing its tip anyway. */
@@ -499,7 +509,12 @@ function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip 
         rootRef.current?.measureInWindow((ox, oy) =>
           setRect((old) => {
             const r = { x: target.x - ox, y: target.y - oy, width: target.width, height: target.height };
-            const same = old && Math.abs(old.x - r.x) < 1 && Math.abs(old.y - r.y) < 1 && Math.abs(old.width - r.width) < 1;
+            const same =
+              old &&
+              Math.abs(old.x - r.x) < 1 &&
+              Math.abs(old.y - r.y) < 1 &&
+              Math.abs(old.width - r.width) < 1 &&
+              Math.abs(old.height - r.height) < 1;
             return same ? old : r;
           }),
         );
@@ -565,13 +580,14 @@ function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip 
     );
   }
 
-  const hole = {
-    x: rect.x - RING_PAD,
-    y: rect.y - RING_PAD,
-    width: rect.width + RING_PAD * 2,
-    height: rect.height + RING_PAD * 2,
-  };
-  // A big spot (a whole screen area) gets its tip inside it, and a smaller pulse.
+  // The spot with a little room around it, but never past the screen's edges
+  // (e.g. the Explore tab sits right at the bottom-right corner).
+  const left = Math.max(SCREEN_INSET, rect.x - RING_PAD);
+  const top = Math.max(SCREEN_INSET, rect.y - RING_PAD);
+  const right = Math.min(window.width - SCREEN_INSET, rect.x + rect.width + RING_PAD);
+  const bottom = Math.min(window.height - SCREEN_INSET, rect.y + rect.height + RING_PAD);
+  const hole = { x: left, y: top, width: right - left, height: bottom - top };
+  // A big spot (a whole screen area) gets its tip inside it.
   const huge = hole.height > window.height * 0.45;
   const ringRadius = Math.min(hole.width, hole.height) < 90 ? Math.min(hole.width, hole.height) / 2 : radius.md;
 
@@ -607,8 +623,8 @@ function TourOverlay({ step, username, counter, measureTarget, onAction, onSkip 
           borderRadius: ringRadius,
           borderWidth: 2,
           borderColor: colors.blush,
-          transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, huge ? 1.01 : 1.06] }) }],
-          opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.6] }),
+          // A gentle flicker that stays the same size, so it never runs off screen.
+          opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.3] }),
         }}
       />
 
@@ -654,7 +670,7 @@ function Tip({ title, body, counter, primary, secondary, onSkip }: TipProps) {
       accessibilityLabel={b.label}
       style={{ minHeight: minTouchTarget, justifyContent: "center" }}
     >
-      <Text style={[typography.caption, { color: colors.plum, fontFamily: fonts.semiBold, opacity: 1 }]}>{b.label}</Text>
+      <Text style={[typography.button, { color: colors.plum }]}>{b.label}</Text>
     </Pressable>
   );
 

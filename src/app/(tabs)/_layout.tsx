@@ -75,9 +75,12 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: "Share a story",
           tabBarIcon: ({ color }) => <CreateStoryIcon size={iconSize.lg} color={color} />,
           tabBarButton: (props) => (
-            <TourTarget id="tab-share" style={{ flex: 1 }}>
-              <CenteredTabButton {...props} />
-            </TourTarget>
+            <CenteredTabButton {...props}>
+              {/* Just the icon and label, so the tour's spotlight stays small and on screen */}
+              <TourTarget id="tab-share" style={{ alignItems: "center", alignSelf: "center" }}>
+                {props.children}
+              </TourTarget>
+            </CenteredTabButton>
           ),
         }}
       />
@@ -88,9 +91,12 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: "Explore",
           tabBarIcon: ({ color }) => <ExploreIcon size={iconSize.lg} color={color} />,
           tabBarButton: (props) => (
-            <TourTarget id="tab-explore" style={{ flex: 1 }}>
-              <CenteredTabButton {...props} />
-            </TourTarget>
+            <CenteredTabButton {...props}>
+              {/* Just the icon and label, so the tour's spotlight stays small and on screen */}
+              <TourTarget id="tab-explore" style={{ alignItems: "center", alignSelf: "center" }}>
+                {props.children}
+              </TourTarget>
+            </CenteredTabButton>
           ),
         }}
       />
