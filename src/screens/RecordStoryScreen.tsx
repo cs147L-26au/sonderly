@@ -18,6 +18,9 @@
  * - Your star isn't there until you start recording. It appears small and
  *   grows a little every 30 seconds, reaching the usual star size at 1:30
  *   (see starSizeAt). Longer stories keep growing until 2:00.
+ * - Every 30 seconds of recording, a short encouraging message fades in under
+ *   the star (src/data/recordingMessages.ts), all the way to the end. None
+ *   while Photos or Notes covers the star, or while the tour is showing tips.
  * - Photos opens a box in place of the star to add up to 3 photos
  *   (optional). Once it's closed, they orbit your star, as they will on your
  *   story page.
@@ -64,9 +67,11 @@ import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
 import { themeLabel, type Theme } from "../constants/themes";
 import { typography } from "../constants/typography";
+import { pickRecordingMessage } from "../data/recordingMessages";
 import { MAX_PHOTOS, postStory, type NewPhoto, type StoryPhoto } from "../data/stories";
 import { useUserId } from "../lib/auth";
-import { TourTarget } from "../lib/tour";
+import { TourTarget, useTouring } from "../lib/tour";
+import { useReduceMotion } from "../lib/useReduceMotion";
 
 /** Longest story, in seconds. About 5 MB, well under the 50 MB storage limit. */
 const MAX_RECORDING_SECONDS = 5 * 60;
@@ -92,6 +97,12 @@ function starSizeAt(seconds: number) {
   return Math.min(STAR_START_SIZE + steps * STAR_GROW_STEP, STAR_MAX_SIZE);
 }
 const PHOTO_TILE_SIZE = 88;
+
+/** A message appears every this many seconds of recording (as the star grows). */
+const MESSAGE_EVERY_SECONDS = GROW_EVERY_SECONDS;
+/** How long a message stays, about as long as the star takes to grow. */
+const MESSAGE_SHOW_MS = GROW_ANIMATION_MS;
+const MESSAGE_FADE_MS = 500;
 
 /** What's showing above or in place of the star, if anything. */
 type Panel = "photos" | "notes";
@@ -188,6 +199,16 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
   } = useVoiceRecorder({
     maxSeconds: MAX_RECORDING_SECONDS,
     permissionMessage: "To record your story, allow microphone access in Settings.",
+  });
+
+  const touring = useTouring();
+  const message = useRecordingMessage({
+    isRecording,
+    isPaused,
+    recordedSeconds,
+    // Nowhere to show it: Photos or Notes is covering the star, or the tour
+    // is pointing at the buttons right under it.
+    hidden: panel !== null || touring,
   });
 
   const hasDraft = recording !== null || isRecording || photos.length > 0;
@@ -380,12 +401,15 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
                 />
               </TourTarget>
             ) : (
-              <YourStar
-                photos={photos}
-                active={(isRecording && !isPaused) || previewPlaying}
-                // No star before recording; after, it stays the size it reached.
-                recordedSeconds={isRecording ? recordedSeconds : (recording?.durationSeconds ?? null)}
-              />
+              <View style={{ flex: 1 }}>
+                <YourStar
+                  photos={photos}
+                  active={(isRecording && !isPaused) || previewPlaying}
+                  // No star before recording; after, it stays the size it reached.
+                  recordedSeconds={isRecording ? recordedSeconds : (recording?.durationSeconds ?? null)}
+                />
+                <RecordingMessage message={message} />
+              </View>
             )}
 
             {/* Action row, in the same place as the reply page's */}
@@ -440,6 +464,105 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
         </KeyboardAvoidingView>
       </View>
     </>
+  );
+}
+
+type ShownMessage = { text: string; key: number };
+
+/**
+ * The encouraging message for right now, or null. A new one comes every
+ * MESSAGE_EVERY_SECONDS of recording (pausing holds it back). Steps that
+ * pass while `hidden` are skipped, not saved for later. Starts over with
+ * each new recording.
+ */
+function useRecordingMessage({
+  isRecording,
+  isPaused,
+  recordedSeconds,
+  hidden,
+}: {
+  isRecording: boolean;
+  isPaused: boolean;
+  recordedSeconds: number;
+  hidden: boolean;
+}): ShownMessage | null {
+  const [message, setMessage] = useState<ShownMessage | null>(null);
+  const lastStep = useRef(0);
+  const used = useRef(new Set<string>());
+
+  const step = isRecording ? Math.floor(recordedSeconds / MESSAGE_EVERY_SECONDS) : 0;
+  // None at 5:00: the recording stops by itself then.
+  const pastEnd = step * MESSAGE_EVERY_SECONDS >= MAX_RECORDING_SECONDS;
+
+  useEffect(() => {
+    if (step === 0) {
+      // Not recording, or a new recording just started.
+      lastStep.current = 0;
+      used.current.clear();
+      setMessage(null);
+      return;
+    }
+    if (step <= lastStep.current) return;
+    lastStep.current = step;
+    if (hidden || isPaused || pastEnd) return;
+    const text = pickRecordingMessage(step, used.current);
+    used.current.add(text);
+    setMessage({ text, key: step });
+  }, [step, hidden, isPaused, pastEnd]);
+
+  // Covering the star (or a tip appearing) clears what's showing.
+  useEffect(() => {
+    if (hidden) setMessage(null);
+  }, [hidden]);
+
+  return message;
+}
+
+/** Two lines' worth, always kept free under the star so it doesn't move. */
+const MESSAGE_HEIGHT = typography.bodySmall.lineHeight * 2;
+
+/**
+ * Fades the message in under the star, holds it, then fades it out. Hidden
+ * from screen readers: anything they read aloud would end up in the
+ * recording. With Reduce Motion on, it appears and disappears without fading.
+ */
+function RecordingMessage({ message }: { message: ShownMessage | null }) {
+  const reduceMotion = useReduceMotion();
+  const opacity = useRef(new Animated.Value(0)).current;
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    if (!message) {
+      opacity.setValue(0);
+      return;
+    }
+    setText(message.text);
+    if (reduceMotion) {
+      opacity.setValue(1);
+      const timer = setTimeout(() => opacity.setValue(0), MESSAGE_SHOW_MS);
+      return () => clearTimeout(timer);
+    }
+    opacity.setValue(0);
+    const anim = Animated.sequence([
+      Animated.timing(opacity, { toValue: 1, duration: MESSAGE_FADE_MS, useNativeDriver: true }),
+      Animated.delay(MESSAGE_SHOW_MS - 2 * MESSAGE_FADE_MS),
+      Animated.timing(opacity, { toValue: 0, duration: MESSAGE_FADE_MS, useNativeDriver: true }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [message, reduceMotion, opacity]);
+
+  return (
+    <View
+      style={{ height: MESSAGE_HEIGHT, justifyContent: "center" }}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Animated.Text style={[typography.bodySmall, { textAlign: "center", opacity }]} numberOfLines={2}>
+        {text}
+      </Animated.Text>
+    </View>
   );
 }
 
