@@ -39,9 +39,10 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActionSheetIOS, ActivityIndicator, Alert, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, LayoutAnimation, Pressable, Text, View } from "react-native";
 
 import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from "../components/ControlButtons";
+import { useDialog } from "../components/Dialog";
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import { ReportModal } from "../components/ReportModal";
@@ -113,44 +114,29 @@ export default function HearStoryScreen() {
   const isMine = !!story && story.authorId === userId;
 
   /** Asks twice (menu, then "are you sure"), since deleting can't be undone. */
-  const confirmDelete = () =>
-    Alert.alert(
-      "Delete this story?",
-      "Your recording, photos and everyone's comments on it will be removed for good. This can't be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            if (!story) return;
-            setDeleting(true);
-            try {
-              await deleteStory(story.id);
-              // Back to the sky it was opened from; its star is gone there.
-              router.back();
-            } catch (e) {
-              setDeleting(false);
-              Alert.alert("Couldn't delete this story", e instanceof Error ? e.message : String(e));
-            }
-          },
-        },
-      ],
-    );
+  const dialog = useDialog();
+  const confirmDelete = async () => {
+    const ok = await dialog.confirm({
+      title: "Delete this story?",
+      message: "Your recording, photos and everyone's comments on it will be removed for good. This can't be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!ok || !story) return;
+    setDeleting(true);
+    try {
+      await deleteStory(story.id);
+      // Back to the sky it was opened from; its star is gone there.
+      router.back();
+    } catch (e) {
+      setDeleting(false);
+      dialog.notify("Couldn't delete this story", e instanceof Error ? e.message : String(e));
+    }
+  };
 
   /** The ... menu on your own stories. Only Delete for now; more options can go here later. */
-  const openMenu = () => {
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: ["Delete story", "Cancel"], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
-        (i) => i === 0 && confirmDelete(),
-      );
-    } else {
-      Alert.alert("Your story", undefined, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete story", style: "destructive", onPress: confirmDelete },
-      ]);
-    }
+  const openMenu = async () => {
+    const choice = await dialog.choose({ title: "Your story", options: ["Delete story"] });
+    if (choice === 0) confirmDelete();
   };
 
   return (
@@ -210,6 +196,7 @@ export default function HearStoryScreen() {
 }
 
 function Player({ story }: { story: StoryDetail }) {
+  const dialog = useDialog();
   const router = useRouter();
   const inExplore = useSegments().includes("explore" as never);
   // Frequent updates, so the transcript highlights each line as it starts.
@@ -253,7 +240,7 @@ function Player({ story }: { story: StoryDetail }) {
     setSaved(next);
     saveStory(story.id, userId, next).catch((e: Error) => {
       setSaved(!next);
-      Alert.alert("Couldn't update your saved stories", e.message);
+      dialog.notify("Couldn't update your saved stories", e.message);
     });
   };
 

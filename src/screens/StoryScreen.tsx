@@ -4,7 +4,7 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "../components/IconButton";
@@ -28,6 +28,7 @@ import { setHeart, setSaved } from "../data/reactions";
 import { getStoryDetail, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
 import { shortDate } from "../lib/dates";
+import { useDialog } from "../components/Dialog";
 
 /**
  * The story page, opened by tapping a star (on Your Stories or in a Galaxy).
@@ -79,6 +80,7 @@ export default function StoryScreen() {
 }
 
 function StoryView({ story, isMine, userId }: { story: StoryDetail; isMine: boolean; userId: string }) {
+  const dialog = useDialog();
   const router = useRouter();
   const player = useAudioPlayer(story.audioUrl);
   const status = useAudioPlayerStatus(player);
@@ -116,7 +118,7 @@ function StoryView({ story, isMine, userId }: { story: StoryDetail; isMine: bool
     setHearted(next);
     setHeart(story.id, userId, next).catch((e: Error) => {
       setHearted(!next);
-      Alert.alert("Something went wrong", e.message);
+      dialog.notify("Something went wrong", e.message);
     });
   };
   const toggleSaved = () => {
@@ -124,7 +126,7 @@ function StoryView({ story, isMine, userId }: { story: StoryDetail; isMine: bool
     setSavedState(next);
     setSaved(story.id, userId, next).catch((e: Error) => {
       setSavedState(!next);
-      Alert.alert("Something went wrong", e.message);
+      dialog.notify("Something went wrong", e.message);
     });
   };
 

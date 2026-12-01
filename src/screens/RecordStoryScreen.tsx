@@ -8,7 +8,7 @@
  * pick a topic). A written prompt is saved only when the story is shared.
  * A story with a brand-new prompt has to be reviewed before others can see
  * it, so sharing one shows "Your story is under review"
- * (src/components/ReviewModal.tsx) instead of "Story shared".
+ * instead of "Story shared".
  *
  * Laid out like the reply page (src/screens/ReplyScreen.tsx), with the same
  * recording controls (src/components/VoiceRecorder.tsx): the prompt card at
@@ -41,7 +41,6 @@ import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-  Alert,
   Animated,
   Easing,
   Image,
@@ -75,7 +74,7 @@ import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
 import { themeLabel, type Theme } from "../constants/themes";
 import { typography } from "../constants/typography";
-import { ReviewModal } from "../components/ReviewModal";
+import { useDialog } from "../components/Dialog";
 import { pickRecordingMessage } from "../data/recordingMessages";
 import { MAX_PHOTOS, postStory, type NewPhoto, type NewStoryPrompt, type StoryPhoto } from "../data/stories";
 import { useUserId } from "../lib/auth";
@@ -179,8 +178,7 @@ function Composer({ prompt, theme, question, inspiredBy, onCancel, onShared }: C
   const [panel, setPanel] = useState<Panel | null>(null);
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [sending, setSending] = useState(false);
-  /** Shared, but hidden from others until it's approved. */
-  const [inReview, setInReview] = useState(false);
+  const dialog = useDialog();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   /** Whether your recording is playing back, so the star can breathe along. */
   const [previewPlaying, setPreviewPlaying] = useState(false);
@@ -230,45 +228,44 @@ function Composer({ prompt, theme, question, inspiredBy, onCancel, onShared }: C
 
   const leave = () => {
     if (!hasDraft) return onCancel();
-    Alert.alert("Discard your story?", "Your recording and photos won't be shared.", [
-      { text: "Keep editing", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: async () => {
-          if (isRecording) await stopRecording();
-          onCancel();
-        },
-      },
-    ]);
+    dialog.confirm({
+      title: "Discard your story?",
+      message: "Your recording and photos won't be shared.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+    }).then(async (ok) => {
+      if (!ok) return;
+      if (isRecording) await stopRecording();
+      onCancel();
+    });
   };
 
   const discardRecording = () =>
-    Alert.alert("Record again?", "This deletes the recording you have now.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          clearRecording();
-          setPreviewPlaying(false);
-        },
-      },
-    ]);
+    dialog.confirm({
+      title: "Record again?",
+      message: "This deletes the recording you have now.",
+      confirmLabel: "Delete",
+    }).then((ok) => {
+      if (!ok) return;
+      clearRecording();
+      setPreviewPlaying(false);
+    });
 
   /** Asks before posting, with what's about to be shared. */
   const confirmShare = () => {
     if (!canSend || !recording) return;
     const length = formatTime(recording.durationSeconds);
     const withPhotos = photos.length > 0 ? ` and ${photos.length} ${photos.length === 1 ? "photo" : "photos"}` : "";
-    Alert.alert(
-      "Share your story?",
-      `Your ${length} recording${withPhotos} will be posted as a new star in your sky, where others can listen to it.`,
-      [
-        { text: "Keep editing", style: "cancel" },
-        { text: "Share", onPress: send },
-      ],
-    );
+    dialog
+      .confirm({
+        title: "Share your story?",
+        message: `Your ${length} recording${withPhotos} will be posted as a new star in your sky, where others can listen to it.`,
+        confirmLabel: "Share",
+        cancelLabel: "Keep editing",
+      })
+      .then((ok) => {
+        if (ok) send();
+      });
   };
 
   const send = async () => {
@@ -284,10 +281,18 @@ function Composer({ prompt, theme, question, inspiredBy, onCancel, onShared }: C
         durationSeconds: finished.durationSeconds,
         photos,
       });
-      if (story.review_status !== "approved") setInReview(true);
-      else Alert.alert("Story shared", "It's a new star in your sky.", [{ text: "OK", onPress: onShared }]);
+      if (story.review_status !== "approved") {
+        // A brand-new prompt they wrote: hidden from others until it's approved.
+        await dialog.notify(
+          "Your story is under review",
+          "Other users can't see it until it's approved. This usually takes a minute or two. You can still listen to it in your sky.",
+        );
+      } else {
+        await dialog.notify("Story shared", "It's a new star in your sky.");
+      }
+      onShared();
     } catch (e) {
-      Alert.alert("Couldn't share your story", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't share your story", e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
@@ -313,7 +318,7 @@ function Composer({ prompt, theme, question, inspiredBy, onCancel, onShared }: C
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setPhotos((current) => [...current, ...picked].slice(0, MAX_PHOTOS));
     } catch (e) {
-      Alert.alert("Couldn't open your photos", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't open your photos", e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -476,14 +481,6 @@ function Composer({ prompt, theme, question, inspiredBy, onCancel, onShared }: C
           </View>
         </KeyboardAvoidingView>
       </View>
-
-      <ReviewModal
-        visible={inReview}
-        onClose={() => {
-          setInReview(false);
-          onShared();
-        }}
-      />
     </>
   );
 }

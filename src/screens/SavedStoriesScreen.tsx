@@ -17,7 +17,7 @@
  */
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, LayoutAnimation, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, LayoutAnimation, Pressable, RefreshControl, Text, View } from "react-native";
 
 import { IconButton } from "../components/IconButton";
 import { BackIcon, CloseIcon, SaveIcon, SearchIcon, UserIcon } from "../components/icons";
@@ -31,12 +31,14 @@ import { STORY_THEMES, themeLabel, type Theme } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import { getMySavedStories, setSaved, type SavedStory } from "../data/reactions";
 import { useUserId } from "../lib/auth";
+import { useDialog } from "../components/Dialog";
 
 /** Same card color as an unread Notifications row. */
 const ROW_BACKGROUND = "rgba(117, 80, 111, 0.85)";
 const AVATAR_SIZE = 40;
 
 export default function SavedStoriesScreen() {
+  const dialog = useDialog();
   const router = useRouter();
   const userId = useUserId();
   // null = loading
@@ -93,7 +95,7 @@ export default function SavedStoriesScreen() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setStories((list) => list && list.filter((s) => s.storyId !== story.storyId));
     setSaved(story.storyId, userId, false).catch((e: Error) => {
-      Alert.alert("Couldn't remove this story", e.message);
+      dialog.notify("Couldn't remove this story", e.message);
       load();
     });
   };

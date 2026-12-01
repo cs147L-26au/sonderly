@@ -7,10 +7,10 @@ import {
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { colors } from "../constants/colors";
 import { BreadcrumbProvider } from "../components/Breadcrumbs";
+import { DialogProvider } from "../components/Dialog";
 import { AuthProvider, useAuth } from "../lib/auth";
 
 // Keep the splash screen up until the fonts are loaded and we know whether
@@ -20,15 +20,15 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
-    // Needed for react-native-gesture-handler (used by ScrubBar) to work anywhere in the app.
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <AuthProvider>
-        {/* Page names for the breadcrumbs under each top bar */}
-        <BreadcrumbProvider>
+    <AuthProvider>
+      {/* Page names for the breadcrumbs under each top bar */}
+      <BreadcrumbProvider>
+        {/* The app's pop-ups (useDialog), above every screen */}
+        <DialogProvider>
           <RootNavigator />
-        </BreadcrumbProvider>
-      </AuthProvider>
-    </GestureHandlerRootView>
+        </DialogProvider>
+      </BreadcrumbProvider>
+    </AuthProvider>
   );
 }
 

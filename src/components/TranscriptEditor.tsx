@@ -14,7 +14,6 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -27,6 +26,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatTime } from "./VoiceRecorder";
+import { useLocalDialog } from "./Dialog";
 import { colors } from "../constants/colors";
 import { minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
@@ -51,6 +51,8 @@ export function TranscriptEditor({ visible, transcript, segments, onSave, onClos
   const [text, setText] = useState(transcript ?? "");
   const [lines, setLines] = useState<string[]>(() => (segments ?? []).map((s) => s.text));
   const [saving, setSaving] = useState(false);
+  // Rendered inside the sheet below, so it shows on top of it.
+  const dialog = useLocalDialog();
 
   // Start from what's there each time it opens.
   useEffect(() => {
@@ -72,10 +74,12 @@ export function TranscriptEditor({ visible, transcript, segments, onSave, onClos
 
   const close = () => {
     if (!changed || saving) return onClose();
-    Alert.alert("Discard your changes?", "Your fixes to the transcript won't be saved.", [
-      { text: "Keep editing", style: "cancel" },
-      { text: "Discard", style: "destructive", onPress: onClose },
-    ]);
+    dialog.confirm({
+      title: "Discard your changes?",
+      message: "Your fixes to the transcript won't be saved.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+    }).then((ok) => ok && onClose());
   };
 
   const save = async () => {
@@ -91,7 +95,7 @@ export function TranscriptEditor({ visible, transcript, segments, onSave, onClos
       await onSave(edited, newSegments);
       onClose();
     } catch (e) {
-      Alert.alert("Couldn't save the transcript", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't save the transcript", e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
@@ -228,6 +232,7 @@ export function TranscriptEditor({ visible, transcript, segments, onSave, onClos
             )}
           </ScrollView>
         </KeyboardAvoidingView>
+        {dialog.element}
       </View>
     </Modal>
   );

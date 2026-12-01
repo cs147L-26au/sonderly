@@ -45,7 +45,6 @@ import { useLocalSearchParams, useRouter, useSegments } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -57,6 +56,7 @@ import {
 } from "react-native";
 
 import { controlSize, PillButton } from "../components/ControlButtons";
+import { useDialog } from "../components/Dialog";
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
 import {
@@ -208,6 +208,7 @@ function Composer({
   const [panel, setPanel] = useState<Panel | null>(null);
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [sending, setSending] = useState(false);
+  const dialog = useDialog();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   /** Whether your recording is playing back, so the star can breathe along. */
   const [previewPlaying, setPreviewPlaying] = useState(false);
@@ -247,31 +248,28 @@ function Composer({
 
   const leave = () => {
     if (!hasDraft) return onBack();
-    Alert.alert("Discard your reply?", "What you've recorded or written won't be sent.", [
-      { text: "Keep editing", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: async () => {
-          if (isRecording) await stopRecording();
-          onBack();
-        },
-      },
-    ]);
+    dialog.confirm({
+      title: "Discard your reply?",
+      message: "What you've recorded or written won't be sent.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+    }).then(async (ok) => {
+      if (!ok) return;
+      if (isRecording) await stopRecording();
+      onBack();
+    });
   };
 
   const discardRecording = () =>
-    Alert.alert("Record again?", "This deletes the recording you have now.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          clearRecording();
-          setPreviewPlaying(false);
-        },
-      },
-    ]);
+    dialog.confirm({
+      title: "Record again?",
+      message: "This deletes the recording you have now.",
+      confirmLabel: "Delete",
+    }).then((ok) => {
+      if (!ok) return;
+      clearRecording();
+      setPreviewPlaying(false);
+    });
 
   const send = async () => {
     if (!canSend) return;
@@ -296,17 +294,17 @@ function Composer({
             },
       );
       const ownStory = story.authorId === userId;
-      Alert.alert(
+      await dialog.notify(
         "Reply sent",
         otherName
           ? `@${otherName} will see your reply.`
           : ownStory
             ? "Your reply was added to your story."
             : `@${story.authorUsername} will see your reply.`,
-        [{ text: "OK", onPress: onSent }],
       );
+      onSent();
     } catch (e) {
-      Alert.alert("Couldn't send your reply", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't send your reply", e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
