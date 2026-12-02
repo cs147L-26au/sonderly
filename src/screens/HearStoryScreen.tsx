@@ -7,9 +7,11 @@
  * Save row, progress bar with elapsed and remaining time, and a pink Play
  * with skip back / forward 10 seconds.
  *
- * On someone else's story, "Answer this prompt" under the prompt card opens
- * the record page (src/screens/RecordStoryScreen.tsx) for the same question,
- * in this tab's stack, so Back comes right back here.
+ * "Answer this prompt" under the prompt card opens the record page
+ * (src/screens/RecordStoryScreen.tsx) for the same question, in this tab's
+ * stack, so Back comes right back here. On your own story it reads "Answer
+ * this prompt again": a new story (a new star) for the same question, while
+ * this one stays as it is.
  *
  * Transcript swaps the star (and its photos) for the story's transcript, right
  * on the page; tap it again to bring the star back. Stories transcribed with
@@ -244,8 +246,9 @@ function Player({ story }: { story: StoryDetail }) {
   const [editingTranscript, setEditingTranscript] = useState(false);
   // Your own story, once transcription has finished (or failed): you can fix it.
   const canEditTranscript = isMine && transcript.status !== "pending";
-  // A retired prompt doesn't take new stories, so only offer it for active ones.
-  const canAnswerPrompt = !isMine && story.promptActive;
+  // Anyone's story, your own included. A retired prompt doesn't take new
+  // stories, so only offer it for active ones.
+  const canAnswerPrompt = story.promptActive;
 
   // Record your own story for this story's prompt, without leaving this tab.
   const answerPrompt = () => {
@@ -256,7 +259,8 @@ function Player({ story }: { story: StoryDetail }) {
         promptId: story.promptId,
         theme: story.theme,
         question: story.question,
-        inspiredBy: story.authorUsername,
+        // "from @name's story" on the record page, except for your own.
+        ...(isMine ? {} : { inspiredBy: story.authorUsername }),
       },
     });
   };
@@ -342,13 +346,15 @@ function Player({ story }: { story: StoryDetail }) {
               Prompt by @{story.promptWriter.username}
             </Text>
           )}
-          {/* Someone else's story: answer the same question with your own. */}
+          {/* Answer the same question with a new story of your own. */}
           {canAnswerPrompt && (
             <Pressable
               onPress={answerPrompt}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Answer this prompt with your own story"
+              accessibilityLabel={
+                isMine ? "Answer this prompt again with a new story" : "Answer this prompt with your own story"
+              }
               style={({ pressed }) => ({
                 alignSelf: "flex-end",
                 flexDirection: "row",
@@ -361,7 +367,7 @@ function Player({ story }: { story: StoryDetail }) {
             >
               <MicIcon size={iconSize.sm - 4} color={colors.white} />
               <Text style={[typography.caption, { color: colors.white, fontFamily: fonts.medium }]}>
-                Answer this prompt
+                {isMine ? "Answer this prompt again" : "Answer this prompt"}
               </Text>
             </Pressable>
           )}
