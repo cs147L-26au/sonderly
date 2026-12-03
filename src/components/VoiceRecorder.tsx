@@ -22,7 +22,7 @@ import {
 } from "expo-audio";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Animated, Linking, Text, TextInput, View } from "react-native";
+import { Animated, Linking, Text, TextInput, View } from "react-native";
 
 import { colors } from "../constants/colors";
 import { spacing } from "../constants/spacing";
@@ -32,6 +32,7 @@ import { CheckIcon, LockIcon, MicIcon, PauseIcon, PlayIcon, StopRecordingIcon, T
 import { ScrubBar } from "./ScrubBar";
 import { PANEL_CONTENT_PADDING, PanelBox, ScrollIndicator } from "./Transcript";
 import { TourTarget } from "../lib/tour";
+import { useDialog } from "./Dialog";
 
 /**
  * Space between the record button and the buttons beside it. Tighter than the
@@ -65,6 +66,7 @@ type VoiceRecorderOptions = {
  * paused. `isPaused` tells the two apart.
  */
 export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorderOptions) {
+  const dialog = useDialog();
   const [recording, setRecording] = useState<Recording | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   /**
@@ -92,7 +94,7 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
       recorder.pause();
       setPaused(true);
     } catch (e) {
-      Alert.alert("Couldn't pause", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't pause", e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -101,7 +103,7 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
       recorder.record();
       setPaused(false);
     } catch (e) {
-      Alert.alert("Couldn't resume recording", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't resume recording", e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -109,10 +111,11 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert("Microphone needed", permissionMessage, [
-          { text: "Not now", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]);
+        dialog
+          .confirm({ title: "Microphone needed", message: permissionMessage, confirmLabel: "Open Settings", cancelLabel: "Not now" })
+          .then((ok) => {
+            if (ok) Linking.openSettings();
+          });
         return;
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -121,7 +124,7 @@ export function useVoiceRecorder({ maxSeconds, permissionMessage }: VoiceRecorde
       setPaused(false);
       setInSession(true);
     } catch (e) {
-      Alert.alert("Couldn't start recording", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't start recording", e instanceof Error ? e.message : String(e));
     }
   };
 

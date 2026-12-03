@@ -26,10 +26,10 @@ const DEFAULT_BAR_HEIGHT = 49;
  * Each tab is a folder with its own stack, so screens opened from it (a
  * Galaxy, a story) keep the tab bar:
  *   (home)/   index (Your Stories), activity (Notifications), story/[id],
- *             reply/[id], comments/[id], thread/[id] (a comment's conversation),
+ *             reply/[id], comments/[id] (a story's comments),
  *             record (answer a story's prompt yourself)
  *   share/    index (pick a topic and prompt), record (record your story)
- *   explore/  index, galaxy/[id], story/[id], reply/[id], comments/[id], thread/[id], record
+ *   explore/  index, galaxy/[id], story/[id], reply/[id], comments/[id], record
  * Put any new screen inside the tab it's opened from, not at the top level,
  * or it will cover the tab bar.
  *
@@ -75,9 +75,12 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: "Share a story",
           tabBarIcon: ({ color }) => <CreateStoryIcon size={iconSize.lg} color={color} />,
           tabBarButton: (props) => (
-            <TourTarget id="tab-share" style={{ flex: 1 }}>
-              <CenteredTabButton {...props} />
-            </TourTarget>
+            <CenteredTabButton {...props}>
+              {/* Just the icon and label, so the tour's spotlight stays small and on screen */}
+              <TourTarget id="tab-share" style={{ alignItems: "center", alignSelf: "center" }}>
+                {props.children}
+              </TourTarget>
+            </CenteredTabButton>
           ),
         }}
       />
@@ -88,9 +91,12 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: "Explore",
           tabBarIcon: ({ color }) => <ExploreIcon size={iconSize.lg} color={color} />,
           tabBarButton: (props) => (
-            <TourTarget id="tab-explore" style={{ flex: 1 }}>
-              <CenteredTabButton {...props} />
-            </TourTarget>
+            <CenteredTabButton {...props}>
+              {/* Just the icon and label, so the tour's spotlight stays small and on screen */}
+              <TourTarget id="tab-explore" style={{ alignItems: "center", alignSelf: "center" }}>
+                {props.children}
+              </TourTarget>
+            </CenteredTabButton>
           ),
         }}
       />

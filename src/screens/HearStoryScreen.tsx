@@ -7,9 +7,11 @@
  * Save row, progress bar with elapsed and remaining time, and a pink Play
  * with skip back / forward 10 seconds.
  *
- * On someone else's story, "Answer this prompt" under the prompt card opens
- * the record page (src/screens/RecordStoryScreen.tsx) for the same question,
- * in this tab's stack, so Back comes right back here.
+ * "Answer this prompt" under the prompt card opens the record page
+ * (src/screens/RecordStoryScreen.tsx) for the same question, in this tab's
+ * stack, so Back comes right back here. On your own story it reads "Answer
+ * this prompt again": a new story (a new star) for the same question, while
+ * this one stays as it is.
  *
  * Transcript swaps the star (and its photos) for the story's transcript, right
  * on the page; tap it again to bring the star back. Stories transcribed with
@@ -21,10 +23,17 @@
  *
  * Photos orbit the star when the story has any; tapping one shows it large.
  *
- * Comment opens the reply page (src/screens/ReplyScreen.tsx), or on your own
- * story, the comments others left on it (src/screens/StoryCommentsScreen.tsx).
+ * Comment opens the story's comments (src/screens/StoryCommentsScreen.tsx):
+ * everyone's comments and their conversations, with Reply to this story at
+ * the bottom.
+ *
+ * Your own story that others can't see yet (it's waiting for review, or
+ * wasn't approved) says so in a line above the prompt card.
  *
  * Save adds the story to your Saved Stories (the bookmark on Your Stories).
+ *
+ * The flag at the top right of someone else's story reports it
+ * (src/components/ReportModal.tsx); it's hidden from you after that.
  *
  * Not wired up yet: hearts. The earlier story page,
  * src/screens/StoryScreen.tsx, has them and is kept for reference while
@@ -33,13 +42,17 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect, useLocalSearchParams, useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActionSheetIOS, ActivityIndicator, Alert, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, LayoutAnimation, Pressable, Text, View } from "react-native";
 
 import { CONTROL_GAP, controlSize, MainButton, PillButton, RoundButton } from "../components/ControlButtons";
+import { useDialog } from "../components/Dialog";
+import { EditPhotosSheet } from "../components/EditPhotosSheet";
 import { IconButton } from "../components/IconButton";
 import { OrbitingPhotos } from "../components/OrbitingPhotos";
+import { ReportModal } from "../components/ReportModal";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { ScrubBar } from "../components/ScrubBar";
+import { StoryMenu } from "../components/StoryMenu";
 import {
   BackIcon,
   MoreIcon,
@@ -47,11 +60,13 @@ import {
   MicIcon,
   PauseIcon,
   PlayIcon,
+  ReportIcon,
   SaveIcon,
   SkipBackIcon,
   SkipForwardIcon,
   StarIcon,
   TranscriptIcon,
+  TrashIcon,
   WriteIcon,
   type LucideIcon,
 } from "../components/icons";
@@ -64,7 +79,7 @@ import { colors } from "../constants/colors";
 import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
 import { fonts, typography } from "../constants/typography";
 import { setSaved as saveStory } from "../data/reactions";
-import { deleteStory, getStoryDetail, updateStoryTranscript, type StoryDetail } from "../data/stories";
+import { deleteStory, getStoryDetail, isInReview, updateStoryTranscript, type StoryDetail } from "../data/stories";
 import { useUserId } from "../lib/auth";
 import { TourTarget } from "../lib/tour";
 
@@ -101,48 +116,38 @@ export default function HearStoryScreen() {
   }, [id, userId]);
 
   const [deleting, setDeleting] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const isMine = !!story && story.authorId === userId;
 
   /** Asks twice (menu, then "are you sure"), since deleting can't be undone. */
-  const confirmDelete = () =>
-    Alert.alert(
-      "Delete this story?",
-      "Your recording, photos and everyone's comments on it will be removed for good. This can't be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            if (!story) return;
-            setDeleting(true);
-            try {
-              await deleteStory(story.id);
-              // Back to the sky it was opened from; its star is gone there.
-              router.back();
-            } catch (e) {
-              setDeleting(false);
-              Alert.alert("Couldn't delete this story", e instanceof Error ? e.message : String(e));
-            }
-          },
-        },
-      ],
-    );
-
-  /** The ... menu on your own stories. Only Delete for now; more options can go here later. */
-  const openMenu = () => {
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options: ["Delete story", "Cancel"], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
-        (i) => i === 0 && confirmDelete(),
-      );
-    } else {
-      Alert.alert("Your story", undefined, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete story", style: "destructive", onPress: confirmDelete },
-      ]);
+  const dialog = useDialog();
+  const confirmDelete = async () => {
+    const ok = await dialog.confirm({
+      title: "Delete this story?",
+      message: "Your recording, photos and everyone's comments on it will be removed for good. This can't be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!ok || !story) return;
+    setDeleting(true);
+    try {
+      await deleteStory(story.id);
+      // Back to the sky it was opened from; its star is gone there.
+      router.back();
+    } catch (e) {
+      setDeleting(false);
+      dialog.notify("Couldn't delete this story", e instanceof Error ? e.message : String(e));
     }
   };
+
+  /** The ... menu on your own stories: Edit photos and Delete story. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editingPhotos, setEditingPhotos] = useState(false);
+
+  /** After saving new photos: reload just the photos, so playback isn't interrupted. */
+  const reloadPhotos = () =>
+    getStoryDetail(id, userId)
+      .then((fresh) => fresh && setStory((old) => (old ? { ...old, photos: fresh.photos } : fresh)))
+      .catch((e: Error) => dialog.notify("Couldn't reload your photos", e.message));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.plum }}>
@@ -155,17 +160,50 @@ export default function HearStoryScreen() {
         // so it doesn't repeat the galaxy before it.
         crumb={story ? `${themeLabel(story.theme)} story` : "Story"}
         left={<IconButton icon={BackIcon} label="Back" onPress={() => router.back()} />}
-        // Only on your own stories, top right, out of the way of Play.
+        // Top right, out of the way of Play: the ... menu on your own stories,
+        // Report on everyone else's.
         right={
-          isMine ? (
+          !story ? undefined : isMine ? (
             deleting ? (
               <ActivityIndicator color={colors.white} accessibilityLabel="Deleting story" />
             ) : (
-              <IconButton icon={MoreIcon} label="More options for your story" onPress={openMenu} />
+              <IconButton icon={MoreIcon} label="More options for your story" onPress={() => setMenuOpen(true)} />
             )
-          ) : undefined
+          ) : (
+            <IconButton icon={ReportIcon} label="Report this story" size={iconSize.sm + 2} onPress={() => setReporting(true)} />
+          )
         }
       />
+      {story && isMine && (
+        <>
+          <StoryMenu
+            visible={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            items={[
+              // The same pen as Edit transcript.
+              { icon: WriteIcon, label: "Edit photos", onPress: () => setEditingPhotos(true) },
+              { icon: TrashIcon, label: "Delete story", onPress: confirmDelete, destructive: true },
+            ]}
+          />
+          <EditPhotosSheet
+            visible={editingPhotos}
+            storyId={story.id}
+            authorId={story.authorId}
+            photos={story.photos}
+            onClose={() => setEditingPhotos(false)}
+            onSaved={reloadPhotos}
+          />
+        </>
+      )}
+      {story && !isMine && (
+        <ReportModal
+          visible={reporting}
+          target={{ kind: "story", storyId: story.id, authorId: story.authorId, authorUsername: story.authorUsername }}
+          onClose={() => setReporting(false)}
+          // The story is hidden from you now, so go back to the sky it was opened from.
+          onReported={() => router.back()}
+        />
+      )}
 
       <View style={{ flex: 1 }}>
         <Breadcrumbs />
@@ -189,6 +227,7 @@ export default function HearStoryScreen() {
 }
 
 function Player({ story }: { story: StoryDetail }) {
+  const dialog = useDialog();
   const router = useRouter();
   const inExplore = useSegments().includes("explore" as never);
   // Frequent updates, so the transcript highlights each line as it starts.
@@ -207,8 +246,9 @@ function Player({ story }: { story: StoryDetail }) {
   const [editingTranscript, setEditingTranscript] = useState(false);
   // Your own story, once transcription has finished (or failed): you can fix it.
   const canEditTranscript = isMine && transcript.status !== "pending";
-  // A retired prompt doesn't take new stories, so only offer it for active ones.
-  const canAnswerPrompt = !isMine && story.promptActive;
+  // Anyone's story, your own included. A retired prompt doesn't take new
+  // stories, so only offer it for active ones.
+  const canAnswerPrompt = story.promptActive;
 
   // Record your own story for this story's prompt, without leaving this tab.
   const answerPrompt = () => {
@@ -219,7 +259,8 @@ function Player({ story }: { story: StoryDetail }) {
         promptId: story.promptId,
         theme: story.theme,
         question: story.question,
-        inspiredBy: story.authorUsername,
+        // "from @name's story" on the record page, except for your own.
+        ...(isMine ? {} : { inspiredBy: story.authorUsername }),
       },
     });
   };
@@ -232,7 +273,7 @@ function Player({ story }: { story: StoryDetail }) {
     setSaved(next);
     saveStory(story.id, userId, next).catch((e: Error) => {
       setSaved(!next);
-      Alert.alert("Couldn't update your saved stories", e.message);
+      dialog.notify("Couldn't update your saved stories", e.message);
     });
   };
 
@@ -277,6 +318,17 @@ function Player({ story }: { story: StoryDetail }) {
     >
       {/* Prompt card, then the star (or the transcript in its place) */}
       <View style={{ flex: 1 }}>
+        {/* Your story, hidden from others until it's approved. */}
+        {isMine && story.reviewStatus !== "approved" && (
+          <Text
+            style={[typography.caption, { color: colors.daffodil, textAlign: "center", marginBottom: spacing.xs }]}
+            accessibilityRole="text"
+          >
+            {isInReview(story.reviewStatus)
+              ? "Under review: only you can see this story"
+              : "Not approved: only you can see this story"}
+          </Text>
+        )}
         <View
           style={{
             backgroundColor: CARD,
@@ -288,13 +340,21 @@ function Player({ story }: { story: StoryDetail }) {
           }}
         >
           <Text style={typography.body}>{story.question}</Text>
-          {/* Someone else's story: answer the same question with your own. */}
+          {/* A prompt someone else wrote (not us, not this story's author): give them credit. */}
+          {story.promptWriter && story.promptWriter.id !== story.authorId && (
+            <Text style={[typography.caption, { marginTop: spacing.xxs }]}>
+              Prompt by @{story.promptWriter.username}
+            </Text>
+          )}
+          {/* Answer the same question with a new story of your own. */}
           {canAnswerPrompt && (
             <Pressable
               onPress={answerPrompt}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Answer this prompt with your own story"
+              accessibilityLabel={
+                isMine ? "Answer this prompt again with a new story" : "Answer this prompt with your own story"
+              }
               style={({ pressed }) => ({
                 alignSelf: "flex-end",
                 flexDirection: "row",
@@ -307,7 +367,7 @@ function Player({ story }: { story: StoryDetail }) {
             >
               <MicIcon size={iconSize.sm - 4} color={colors.white} />
               <Text style={[typography.caption, { color: colors.white, fontFamily: fonts.medium }]}>
-                Answer this prompt
+                {isMine ? "Answer this prompt again" : "Answer this prompt"}
               </Text>
             </Pressable>
           )}
@@ -370,17 +430,12 @@ function Player({ story }: { story: StoryDetail }) {
         style={{ marginBottom: TIME_GAP + timeText.lineHeight + TIME_GAP }}
       >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        {/* Your own story: see the comments others left. Someone else's: reply to it. */}
+        {/* Everyone's comments first, then Reply to this story from there. */}
         <RoundButton
           icon={CommentIcon}
-          label={isMine ? "Comments on your story" : "Reply to this story"}
+          label="Comments"
           onPress={() =>
-            isMine
-              ? router.push({
-                  pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]",
-                  params: { id: story.id },
-                })
-              : router.push({ pathname: inExplore ? "/explore/reply/[id]" : "/reply/[id]", params: { id: story.id } })
+            router.push({ pathname: inExplore ? "/explore/comments/[id]" : "/comments/[id]", params: { id: story.id } })
           }
         />
         <PillButton

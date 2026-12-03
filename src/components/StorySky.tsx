@@ -8,7 +8,7 @@ import { colors } from "../constants/colors";
 import { minTouchTarget, spacing } from "../constants/spacing";
 import { themeLabel, type Theme } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
-import type { SkyStory } from "../data/stories";
+import { isInReview, type SkyStory } from "../data/stories";
 import { shortDate } from "../lib/dates";
 import {
   type BackgroundStar,
@@ -18,6 +18,7 @@ import {
   layoutSky,
   STAR_SIZE,
 } from "../lib/skyLayout";
+import { skyStarScaleAt } from "../lib/starSize";
 import { useReduceMotion } from "../lib/useReduceMotion";
 import { StarIcon } from "./StarIcon";
 
@@ -44,6 +45,13 @@ type Props = {
   highlightThemes?: Set<Theme>;
 };
 
+/** "In review" or "Not approved" for a story others can't see yet, or null. */
+function reviewLabel(story: SkyStory): string | null {
+  if (isInReview(story.review_status)) return "In review";
+  if (story.review_status === "rejected") return "Not approved";
+  return null;
+}
+
 /** How long the constellation lines take to draw in when the sky opens. */
 const DRAW_MS = 1400;
 
@@ -58,8 +66,18 @@ const DRAW_MS = 1400;
  *
  * The constellations are only decoration: tapping a star opens its story.
  *
+ * A star's size comes from how long its story is, the same way your star
+ * grows while you record (src/lib/starSize.ts): one step every 30 seconds,
+ * from 48 (under 0:30) to 96 (2:00 or longer).
+ * Each star stays centered on its spot, with its label just under it.
+ *
  * With a topic filter on (`highlightThemes`), the other topics' stars and
  * lines fade and the chosen constellations get brighter.
+ *
+ * Your own stories that others can't see yet say so in place of the date,
+ * in Daffodil: "Food · In review" (waiting for approval) or "Food · Not
+ * approved". It stays one line, so stars keep their spacing. Other people's skies
+ * only ever have approved stories (the database hides the rest).
  *
  * With Reduce Motion on, everything is shown still: no drawing in, twinkling
  * or breathing.
@@ -125,23 +143,25 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
 
             {stories.map((story, i) => {
               const { x, y } = layout.placements[i];
-              const label = `${themeLabel(story.theme)} · ${shortDate(story.created_at)}`;
+              const review = reviewLabel(story);
+              const label = `${themeLabel(story.theme)} · ${review ?? shortDate(story.created_at)}`;
               const unread = badges?.[story.id] ?? 0;
+              const size = skyStarSize(story);
               return (
                 <FadeView
                   key={story.id}
                   bright={isBright(story.theme)}
-                  style={[styles.item, { left: x - LABEL_WIDTH / 2, top: y - STAR_SIZE / 2 }]}
+                  style={[styles.item, { left: x - LABEL_WIDTH / 2, top: y - size / 2 }]}
                 >
                   <Pressable
                     onPress={() => router.push({ pathname: storyRoute, params: { id: story.id } })}
                     accessibilityRole="button"
-                    accessibilityLabel={`${themeLabel(story.theme)} story from ${shortDate(story.created_at)}`}
+                    accessibilityLabel={`${themeLabel(story.theme)} story from ${shortDate(story.created_at)}${review ? `, ${review}: only you can see it` : ""}`}
                     accessibilityHint="Opens the story"
                     style={({ pressed }) => ({ alignItems: "center", opacity: pressed ? 0.7 : 1 })}
                   >
-                    <BreathingStar phase={i % 3} still={reduceMotion} />
-                    <Text numberOfLines={1} style={styles.label}>
+                    <BreathingStar size={size} phase={i % 3} still={reduceMotion} />
+                    <Text numberOfLines={1} style={[styles.label, review ? styles.review : null]}>
                       {label}
                     </Text>
                   </Pressable>
@@ -154,7 +174,7 @@ export function StorySky({ personId, stories, emptyText, storyRoute, badges, onB
                       accessibilityLabel={`${unread} new ${unread === 1 ? "comment" : "comments"}`}
                       accessibilityHint="Opens the comments on this story"
                       hitSlop={(minTouchTarget - BADGE_SIZE) / 2}
-                      style={({ pressed }) => [styles.badge, { opacity: pressed ? 0.7 : 1 }]}
+                      style={({ pressed }) => [styles.badge, badgePosition(size), { opacity: pressed ? 0.7 : 1 }]}
                     >
                       <Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text>
                     </Pressable>
@@ -285,14 +305,22 @@ function BackgroundStars({
 /** Story stars' gentle glow: three speeds, so neighboring stars don't pulse together. */
 const BREATHE_MS = [2800, 3300, 3900];
 
+/**
+ * How big a story's star is drawn. A story with no saved length gets the
+ * usual size (every new story saves its length, so this is rare).
+ */
+function skyStarSize(story: SkyStory) {
+  return story.duration_seconds == null ? STAR_SIZE : STAR_SIZE * skyStarScaleAt(story.duration_seconds);
+}
+
 /** A story's star, slowly growing and shrinking a little, like it's breathing. */
-function BreathingStar({ phase, still }: { phase: number; still: boolean }) {
+function BreathingStar({ size, phase, still }: { size: number; phase: number; still: boolean }) {
   const [breath] = useLoops([BREATHE_MS[phase]], still, true);
   return (
     <Animated.View
       style={{ transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}
     >
-      <StarIcon size={STAR_SIZE} glow />
+      <StarIcon size={size} glow />
     </Animated.View>
   );
 }
@@ -342,13 +370,19 @@ const BADGE_SIZE = 22;
  */
 const BADGE_CENTER = { x: 0.78, y: 0.22 };
 
+/** Where the badge goes on a star of this size (the star's box is at the top of its item). */
+function badgePosition(size: number) {
+  return {
+    left: (LABEL_WIDTH - size) / 2 + size * BADGE_CENTER.x - BADGE_SIZE / 2,
+    top: size * BADGE_CENTER.y - BADGE_SIZE / 2,
+  };
+}
+
 const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl },
   item: { position: "absolute", width: LABEL_WIDTH, alignItems: "center" },
   badge: {
     position: "absolute",
-    left: (LABEL_WIDTH - STAR_SIZE) / 2 + STAR_SIZE * BADGE_CENTER.x - BADGE_SIZE / 2,
-    top: STAR_SIZE * BADGE_CENTER.y - BADGE_SIZE / 2,
     minWidth: BADGE_SIZE,
     height: BADGE_SIZE,
     paddingHorizontal: 5,
@@ -360,6 +394,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   badgeText: { fontFamily: fonts.semiBold, fontSize: 11, lineHeight: 14, color: colors.white },
+  review: { color: colors.daffodil, opacity: 1 },
   label: {
     fontSize: 12,
     lineHeight: 16,

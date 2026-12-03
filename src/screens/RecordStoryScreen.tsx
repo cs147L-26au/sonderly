@@ -2,6 +2,14 @@
  * Record your story (Journey B), opened from Continue on the Share tab's
  * prompt page (src/app/(tabs)/share/index.tsx).
  *
+ * The prompt is either an existing one (`promptId`: ours, or someone's from
+ * "Answer this prompt") or one the person just wrote on the Share tab (no
+ * `promptId`, only `question` and `theme`, which is "other" if they didn't
+ * pick a topic). A written prompt is saved only when the story is shared.
+ * A story with a brand-new prompt has to be reviewed before others can see
+ * it, so sharing one shows "Your story is under review"
+ * instead of "Story shared".
+ *
  * Laid out like the reply page (src/screens/ReplyScreen.tsx), with the same
  * recording controls (src/components/VoiceRecorder.tsx): the prompt card at
  * the top, your star in the middle, the Photos / Notes action row, a timer or
@@ -17,7 +25,11 @@
  *   can't post an unfinished story.
  * - Your star isn't there until you start recording. It appears small and
  *   grows a little every 30 seconds, reaching the usual star size at 1:30
- *   (see starSizeAt). Longer stories keep growing until 2:00.
+ *   (see src/lib/starSize.ts). Longer stories keep growing until 2:00. The
+ *   star in your sky is the size it reached.
+ * - Every 30 seconds of recording, a short encouraging message fades in under
+ *   the star (src/data/recordingMessages.ts), all the way to the end. None
+ *   while Photos or Notes covers the star, or while the tour is showing tips.
  * - Photos opens a box in place of the star to add up to 3 photos
  *   (optional). Once it's closed, they orbit your star, as they will on your
  *   story page.
@@ -30,7 +42,6 @@ import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-  Alert,
   Animated,
   Easing,
   Image,
@@ -64,34 +75,33 @@ import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
 import { themeLabel, type Theme } from "../constants/themes";
 import { typography } from "../constants/typography";
-import { MAX_PHOTOS, postStory, type NewPhoto, type StoryPhoto } from "../data/stories";
+import { useDialog } from "../components/Dialog";
+import { pickRecordingMessage } from "../data/recordingMessages";
+import { MAX_PHOTOS, postStory, type NewPhoto, type NewStoryPrompt, type StoryPhoto } from "../data/stories";
 import { useUserId } from "../lib/auth";
-import { TourTarget } from "../lib/tour";
+import { TourTarget, useTouring } from "../lib/tour";
+import { GROW_EVERY_SECONDS, MAX_STAR_SCALE, starScaleAt } from "../lib/starSize";
+import { useReduceMotion } from "../lib/useReduceMotion";
 
 /** Longest story, in seconds. About 5 MB, well under the 50 MB storage limit. */
 const MAX_RECORDING_SECONDS = 5 * 60;
 /** The usual star size (no photos), same as on the story page. */
 const STAR_SIZE = 160;
-/** The star grows one step every this many seconds of recording. */
-const GROW_EVERY_SECONDS = 30;
-/** Size when recording starts, and how much each step adds: 40, 80, 120, 160 at 1:30. */
-const STAR_START_SIZE = 40;
-const STAR_GROW_STEP = 40;
 /**
- * Biggest it gets (200, at 2:00), so long stories still fit on the page.
- * The same with or without photos, so adding photos never shrinks it; any
- * bigger and it would run into the orbiting photos.
+ * Biggest it gets (200, at 2:00; see src/lib/starSize.ts), so long stories
+ * still fit on the page. The same with or without photos, so adding photos
+ * never shrinks it; any bigger and it would run into the orbiting photos.
  */
-const STAR_MAX_SIZE = STAR_SIZE * 1.25;
+const STAR_MAX_SIZE = STAR_SIZE * MAX_STAR_SCALE;
 /** How long each growth step takes to ease in. Slow on purpose. */
 const GROW_ANIMATION_MS = 4000;
-
-/** How big the star is after this many seconds of recording. */
-function starSizeAt(seconds: number) {
-  const steps = Math.floor(seconds / GROW_EVERY_SECONDS);
-  return Math.min(STAR_START_SIZE + steps * STAR_GROW_STEP, STAR_MAX_SIZE);
-}
 const PHOTO_TILE_SIZE = 88;
+
+/** A message appears every this many seconds of recording (as the star grows). */
+const MESSAGE_EVERY_SECONDS = GROW_EVERY_SECONDS;
+/** How long a message stays, about as long as the star takes to grow. */
+const MESSAGE_SHOW_MS = GROW_ANIMATION_MS;
+const MESSAGE_FADE_MS = 500;
 
 /** What's showing above or in place of the star, if anything. */
 type Panel = "photos" | "notes";
@@ -99,14 +109,15 @@ type Panel = "photos" | "notes";
 export default function RecordStoryScreen() {
   const router = useRouter();
   const { promptId, theme, question, inspiredBy } = useLocalSearchParams<{
-    promptId: string;
+    /** Left out for a prompt the person wrote themselves. */
+    promptId?: string;
     theme: Theme;
     question: string;
     /** Set when opened from someone's story: whose story the prompt came from. */
     inspiredBy?: string;
   }>();
 
-  if (!promptId || !question) {
+  if (!question || !theme) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.plum }}>
         {/* First, so the sky also runs under the top bar. */}
@@ -127,7 +138,7 @@ export default function RecordStoryScreen() {
       {/* First, so the sky also runs under the top bar. */}
       <SkyBackground />
       <Composer
-        promptId={promptId}
+        prompt={promptId ? { id: promptId } : { theme, question }}
         theme={theme}
         question={question}
         inspiredBy={inspiredBy}
@@ -143,7 +154,7 @@ export default function RecordStoryScreen() {
 }
 
 type ComposerProps = {
-  promptId: string;
+  prompt: NewStoryPrompt;
   theme: Theme;
   question: string;
   inspiredBy?: string;
@@ -151,13 +162,14 @@ type ComposerProps = {
   onShared: () => void;
 };
 
-function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }: ComposerProps) {
+function Composer({ prompt, theme, question, inspiredBy, onCancel, onShared }: ComposerProps) {
   const userId = useUserId();
   const [photos, setPhotos] = useState<NewPhoto[]>([]);
   const [notes, setNotes] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [sending, setSending] = useState(false);
+  const dialog = useDialog();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   /** Whether your recording is playing back, so the star can breathe along. */
   const [previewPlaying, setPreviewPlaying] = useState(false);
@@ -190,6 +202,16 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
     permissionMessage: "To record your story, allow microphone access in Settings.",
   });
 
+  const touring = useTouring();
+  const message = useRecordingMessage({
+    isRecording,
+    isPaused,
+    recordedSeconds,
+    // Nowhere to show it: Photos or Notes is covering the star, or the tour
+    // is pointing at the buttons right under it.
+    hidden: panel !== null || touring,
+  });
+
   const hasDraft = recording !== null || isRecording || photos.length > 0;
   // Share appears once you've finished recording (not mid-recording), so a
   // stray tap can't post a story you weren't done with.
@@ -197,45 +219,44 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
 
   const leave = () => {
     if (!hasDraft) return onCancel();
-    Alert.alert("Discard your story?", "Your recording and photos won't be shared.", [
-      { text: "Keep editing", style: "cancel" },
-      {
-        text: "Discard",
-        style: "destructive",
-        onPress: async () => {
-          if (isRecording) await stopRecording();
-          onCancel();
-        },
-      },
-    ]);
+    dialog.confirm({
+      title: "Discard your story?",
+      message: "Your recording and photos won't be shared.",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+    }).then(async (ok) => {
+      if (!ok) return;
+      if (isRecording) await stopRecording();
+      onCancel();
+    });
   };
 
   const discardRecording = () =>
-    Alert.alert("Record again?", "This deletes the recording you have now.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          clearRecording();
-          setPreviewPlaying(false);
-        },
-      },
-    ]);
+    dialog.confirm({
+      title: "Record again?",
+      message: "This deletes the recording you have now.",
+      confirmLabel: "Delete",
+    }).then((ok) => {
+      if (!ok) return;
+      clearRecording();
+      setPreviewPlaying(false);
+    });
 
   /** Asks before posting, with what's about to be shared. */
   const confirmShare = () => {
     if (!canSend || !recording) return;
     const length = formatTime(recording.durationSeconds);
     const withPhotos = photos.length > 0 ? ` and ${photos.length} ${photos.length === 1 ? "photo" : "photos"}` : "";
-    Alert.alert(
-      "Share your story?",
-      `Your ${length} recording${withPhotos} will be posted as a new star in your sky, where others can listen to it.`,
-      [
-        { text: "Keep editing", style: "cancel" },
-        { text: "Share", onPress: send },
-      ],
-    );
+    dialog
+      .confirm({
+        title: "Share your story?",
+        message: `Your ${length} recording${withPhotos} will be posted as a new star in your sky, where others can listen to it.`,
+        confirmLabel: "Share",
+        cancelLabel: "Keep editing",
+      })
+      .then((ok) => {
+        if (ok) send();
+      });
   };
 
   const send = async () => {
@@ -244,16 +265,25 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
     try {
       const finished = isRecording ? await stopRecording() : recording;
       if (!finished) throw new Error("Your recording didn't save. Try recording again.");
-      await postStory({
+      const story = await postStory({
         authorId: userId,
-        promptId,
+        prompt,
         audioUri: finished.uri,
         durationSeconds: finished.durationSeconds,
         photos,
       });
-      Alert.alert("Story shared", "It's a new star in your sky.", [{ text: "OK", onPress: onShared }]);
+      if (story.review_status !== "approved") {
+        // A brand-new prompt they wrote: hidden from others until it's approved.
+        await dialog.notify(
+          "Your story is under review",
+          "Other users can't see it until it's approved. This usually takes a minute or two. You can still listen to it in your sky.",
+        );
+      } else {
+        await dialog.notify("Story shared", "It's a new star in your sky.");
+      }
+      onShared();
     } catch (e) {
-      Alert.alert("Couldn't share your story", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't share your story", e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
@@ -279,7 +309,7 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setPhotos((current) => [...current, ...picked].slice(0, MAX_PHOTOS));
     } catch (e) {
-      Alert.alert("Couldn't open your photos", e instanceof Error ? e.message : String(e));
+      dialog.notify("Couldn't open your photos", e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -380,12 +410,15 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
                 />
               </TourTarget>
             ) : (
-              <YourStar
-                photos={photos}
-                active={(isRecording && !isPaused) || previewPlaying}
-                // No star before recording; after, it stays the size it reached.
-                recordedSeconds={isRecording ? recordedSeconds : (recording?.durationSeconds ?? null)}
-              />
+              <View style={{ flex: 1 }}>
+                <YourStar
+                  photos={photos}
+                  active={(isRecording && !isPaused) || previewPlaying}
+                  // No star before recording; after, it stays the size it reached.
+                  recordedSeconds={isRecording ? recordedSeconds : (recording?.durationSeconds ?? null)}
+                />
+                <RecordingMessage message={message} />
+              </View>
             )}
 
             {/* Action row, in the same place as the reply page's */}
@@ -443,6 +476,105 @@ function Composer({ promptId, theme, question, inspiredBy, onCancel, onShared }:
   );
 }
 
+type ShownMessage = { text: string; key: number };
+
+/**
+ * The encouraging message for right now, or null. A new one comes every
+ * MESSAGE_EVERY_SECONDS of recording (pausing holds it back). Steps that
+ * pass while `hidden` are skipped, not saved for later. Starts over with
+ * each new recording.
+ */
+function useRecordingMessage({
+  isRecording,
+  isPaused,
+  recordedSeconds,
+  hidden,
+}: {
+  isRecording: boolean;
+  isPaused: boolean;
+  recordedSeconds: number;
+  hidden: boolean;
+}): ShownMessage | null {
+  const [message, setMessage] = useState<ShownMessage | null>(null);
+  const lastStep = useRef(0);
+  const used = useRef(new Set<string>());
+
+  const step = isRecording ? Math.floor(recordedSeconds / MESSAGE_EVERY_SECONDS) : 0;
+  // None at 5:00: the recording stops by itself then.
+  const pastEnd = step * MESSAGE_EVERY_SECONDS >= MAX_RECORDING_SECONDS;
+
+  useEffect(() => {
+    if (step === 0) {
+      // Not recording, or a new recording just started.
+      lastStep.current = 0;
+      used.current.clear();
+      setMessage(null);
+      return;
+    }
+    if (step <= lastStep.current) return;
+    lastStep.current = step;
+    if (hidden || isPaused || pastEnd) return;
+    const text = pickRecordingMessage(step, used.current);
+    used.current.add(text);
+    setMessage({ text, key: step });
+  }, [step, hidden, isPaused, pastEnd]);
+
+  // Covering the star (or a tip appearing) clears what's showing.
+  useEffect(() => {
+    if (hidden) setMessage(null);
+  }, [hidden]);
+
+  return message;
+}
+
+/** Two lines' worth, always kept free under the star so it doesn't move. */
+const MESSAGE_HEIGHT = typography.bodySmall.lineHeight * 2;
+
+/**
+ * Fades the message in under the star, holds it, then fades it out. Hidden
+ * from screen readers: anything they read aloud would end up in the
+ * recording. With Reduce Motion on, it appears and disappears without fading.
+ */
+function RecordingMessage({ message }: { message: ShownMessage | null }) {
+  const reduceMotion = useReduceMotion();
+  const opacity = useRef(new Animated.Value(0)).current;
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    if (!message) {
+      opacity.setValue(0);
+      return;
+    }
+    setText(message.text);
+    if (reduceMotion) {
+      opacity.setValue(1);
+      const timer = setTimeout(() => opacity.setValue(0), MESSAGE_SHOW_MS);
+      return () => clearTimeout(timer);
+    }
+    opacity.setValue(0);
+    const anim = Animated.sequence([
+      Animated.timing(opacity, { toValue: 1, duration: MESSAGE_FADE_MS, useNativeDriver: true }),
+      Animated.delay(MESSAGE_SHOW_MS - 2 * MESSAGE_FADE_MS),
+      Animated.timing(opacity, { toValue: 0, duration: MESSAGE_FADE_MS, useNativeDriver: true }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [message, reduceMotion, opacity]);
+
+  return (
+    <View
+      style={{ height: MESSAGE_HEIGHT, justifyContent: "center" }}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Animated.Text style={[typography.bodySmall, { textAlign: "center", opacity }]} numberOfLines={2}>
+        {text}
+      </Animated.Text>
+    </View>
+  );
+}
+
 type YourStarProps = {
   photos: NewPhoto[];
   active: boolean;
@@ -453,23 +585,23 @@ type YourStarProps = {
 /**
  * Your star, with the photos you've picked orbiting it. It isn't there
  * before you record; then it starts small and slowly grows with your
- * recording (starSizeAt). With photos, it breathes while you record or play
+ * recording (starScaleAt). With photos, it breathes while you record or play
  * your recording back.
  */
 function YourStar({ photos, active, recordedSeconds }: YourStarProps) {
   const [side, setSide] = useState(0);
-  const size = recordedSeconds === null ? 0 : starSizeAt(recordedSeconds);
+  const scale = recordedSeconds === null ? 0 : starScaleAt(recordedSeconds);
   // The star's size compared with the usual one (1 = STAR_SIZE), animated.
   const grow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(grow, {
-      toValue: size / STAR_SIZE,
+      toValue: scale,
       // Disappearing (Record again) is quick; growing is slow.
-      duration: size === 0 ? 300 : GROW_ANIMATION_MS,
+      duration: scale === 0 ? 300 : GROW_ANIMATION_MS,
       easing: Easing.inOut(Easing.sin),
       useNativeDriver: true,
     }).start();
-  }, [size, grow]);
+  }, [scale, grow]);
 
   const orbiting: StoryPhoto[] = photos.map((p) => ({
     id: p.uri,

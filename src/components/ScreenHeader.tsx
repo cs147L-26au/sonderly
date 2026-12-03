@@ -49,7 +49,15 @@ export function ScreenHeader({ title, crumb, left, right, sideWidth = minTouchTa
     >
       {/* Fixed-width sides keep the title centered even if one side is empty */}
       <View style={{ width: sideWidth, alignItems: "flex-start" }}>{left}</View>
-      <Text style={[typography.header, { flex: 1, textAlign: "center" }]} accessibilityRole="header" numberOfLines={wrapTitle ? undefined : 1}>
+      {/* Long titles (e.g. a wide @username) shrink a little to fit instead of ending in "...",
+          unless the screen asks for the title to wrap. */}
+      <Text
+        style={[typography.header, { flex: 1, textAlign: "center" }]}
+        accessibilityRole="header"
+        numberOfLines={wrapTitle ? undefined : 1}
+        adjustsFontSizeToFit={!wrapTitle}
+        minimumFontScale={0.6}
+      >
         {title}
       </Text>
       <View style={{ width: sideWidth, alignItems: "flex-end" }}>{right}</View>

@@ -14,12 +14,14 @@ import { typography } from "../../../constants/typography";
 import { getUnreadCommentCounts } from "../../../data/notifications";
 import { getSkyStories, type SkyStory } from "../../../data/stories";
 import { useUserId } from "../../../lib/auth";
-import { TourTarget } from "../../../lib/tour";
+import { TourTarget, useTourDataVersion } from "../../../lib/tour";
 
 /** Your Stories (Journey A step 2): each of the user's stories is a star. */
 export default function YourStoriesScreen() {
   const router = useRouter();
   const userId = useUserId();
+  // Changes when the tour adds @sonderly's comment, so the bell's dot appears.
+  const tourData = useTourDataVersion();
   const [stories, setStories] = useState<SkyStory[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Unread comments per story, for the red badges on the stars. */
@@ -39,7 +41,7 @@ export default function YourStoriesScreen() {
       getUnreadCommentCounts(userId)
         .then(setUnread)
         .catch((e: Error) => console.warn(e.message));
-    }, [userId]),
+    }, [userId, tourData]),
   );
 
   return (

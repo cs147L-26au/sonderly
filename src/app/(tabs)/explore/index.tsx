@@ -11,7 +11,7 @@ import { PanView } from "../../../components/PanView";
 import { ScreenHeader } from "../../../components/ScreenHeader";
 import { SkyBackground } from "../../../components/SkyBackground";
 import { colors } from "../../../constants/colors";
-import { THEMES, themeLabel, type Theme } from "../../../constants/themes";
+import { STORY_THEMES, themeLabel, type Theme } from "../../../constants/themes";
 import { spacing } from "../../../constants/spacing";
 import { fonts, typography } from "../../../constants/typography";
 import { galaxyDisplayName as displayName, getExploreGalaxies, type ExploreGalaxy } from "../../../data/profiles";
@@ -62,7 +62,7 @@ export default function ExploreScreen() {
   /** How many galaxies have stories in each topic, for the chips. */
   const counts = useMemo(() => {
     const c: Partial<Record<Theme, number>> = {};
-    for (const t of THEMES) c[t.id] = (galaxies ?? []).filter((g) => g.themeCounts[t.id]).length;
+    for (const t of STORY_THEMES) c[t.id] = (galaxies ?? []).filter((g) => g.themeCounts[t.id]).length;
     return c;
   }, [galaxies]);
 

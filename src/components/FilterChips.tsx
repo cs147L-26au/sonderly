@@ -23,7 +23,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { CloseIcon, SearchIcon } from "./icons";
 import { colors } from "../constants/colors";
 import { iconSize, minTouchTarget, radius, spacing } from "../constants/spacing";
-import { THEMES, themeLabel, type Theme } from "../constants/themes";
+import { OTHER_THEME, STORY_THEMES, THEMES, themeLabel, type Theme } from "../constants/themes";
 import { typography } from "../constants/typography";
 
 const CHIP_HEIGHT = 34;
@@ -36,7 +36,10 @@ const SEARCH_RADIUS = 10;
 type Props = {
   selected: Set<Theme>;
   onChange: (next: Set<Theme>) => void;
-  /** Which topics to offer, in this order. Defaults to all 6. */
+  /**
+   * Which topics to offer, in this order. Defaults to the 6 topics, plus
+   * Other once anything is in it (or it's on).
+   */
   themes?: readonly Theme[];
   /**
    * How many things are in each topic, shown on the chip ("Food · 3").
@@ -45,7 +48,10 @@ type Props = {
   counts?: Partial<Record<Theme, number>>;
 };
 
-export function FilterChips({ selected, onChange, themes = THEMES.map((t) => t.id), counts }: Props) {
+export function FilterChips({ selected, onChange, themes, counts }: Props) {
+  const showOther = (counts?.[OTHER_THEME.id] ?? 0) > 0 || selected.has(OTHER_THEME.id);
+  const offered: readonly Theme[] =
+    themes ?? [...THEMES.map((t) => t.id), ...(showOther ? [OTHER_THEME.id] : [])];
   const toggle = (t: Theme) => {
     const next = new Set(selected);
     if (next.has(t)) next.delete(t);
@@ -62,7 +68,7 @@ export function FilterChips({ selected, onChange, themes = THEMES.map((t) => t.i
       contentContainerStyle={{ paddingHorizontal: spacing.md, paddingVertical: spacing.xs, gap: spacing.xs }}
     >
       <Chip label="All" selected={selected.size === 0} onPress={() => onChange(new Set())} />
-      {themes.map((t) => {
+      {offered.map((t) => {
         const count = counts?.[t];
         const on = selected.has(t);
         return (
@@ -216,7 +222,7 @@ export function topicsParam(selected: Set<Theme>): string | undefined {
 /** Reads a `topics` route param back into a set, ignoring anything that isn't a topic. */
 export function parseTopicsParam(param: string | string[] | undefined): Set<Theme> {
   const text = Array.isArray(param) ? param.join(",") : (param ?? "");
-  const known = new Set<string>(THEMES.map((t) => t.id));
+  const known = new Set<string>(STORY_THEMES.map((t) => t.id));
   return new Set(text.split(",").filter((t): t is Theme => known.has(t)));
 }
 
@@ -235,7 +241,7 @@ export function useSkyTopics(stories: { theme: Theme }[] | null | undefined, ini
   const { themes, counts } = useMemo(() => {
     const c: Partial<Record<Theme, number>> = {};
     for (const s of stories ?? []) c[s.theme] = (c[s.theme] ?? 0) + 1;
-    return { themes: THEMES.map((t) => t.id).filter((t) => c[t]), counts: c };
+    return { themes: STORY_THEMES.map((t) => t.id).filter((t) => c[t]), counts: c };
   }, [stories]);
   const selected = useMemo(() => new Set([...picked].filter((t) => counts[t])), [picked, counts]);
   return { selected, setSelected: setPicked, themes, counts };

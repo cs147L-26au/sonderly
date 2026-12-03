@@ -17,7 +17,7 @@
  */
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, LayoutAnimation, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, LayoutAnimation, Pressable, RefreshControl, Text, View } from "react-native";
 
 import { IconButton } from "../components/IconButton";
 import { BackIcon, CloseIcon, SaveIcon, SearchIcon, UserIcon } from "../components/icons";
@@ -27,16 +27,18 @@ import { FilterChips, filterSummary, parseTopicsParam, SearchBar, searchKey } fr
 import { SkyBackground } from "../components/SkyBackground";
 import { colors } from "../constants/colors";
 import { iconSize, radius, spacing } from "../constants/spacing";
-import { THEMES, themeLabel, type Theme } from "../constants/themes";
+import { STORY_THEMES, themeLabel, type Theme } from "../constants/themes";
 import { fonts, typography } from "../constants/typography";
 import { getMySavedStories, setSaved, type SavedStory } from "../data/reactions";
 import { useUserId } from "../lib/auth";
+import { useDialog } from "../components/Dialog";
 
 /** Same card color as an unread Notifications row. */
 const ROW_BACKGROUND = "rgba(117, 80, 111, 0.85)";
 const AVATAR_SIZE = 40;
 
 export default function SavedStoriesScreen() {
+  const dialog = useDialog();
   const router = useRouter();
   const userId = useUserId();
   // null = loading
@@ -51,7 +53,7 @@ export default function SavedStoriesScreen() {
 
   const counts = useMemo(() => {
     const c: Partial<Record<Theme, number>> = {};
-    for (const t of THEMES) c[t.id] = 0;
+    for (const t of STORY_THEMES) c[t.id] = 0;
     for (const s of stories ?? []) c[s.theme] = (c[s.theme] ?? 0) + 1;
     return c;
   }, [stories]);
@@ -93,7 +95,7 @@ export default function SavedStoriesScreen() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setStories((list) => list && list.filter((s) => s.storyId !== story.storyId));
     setSaved(story.storyId, userId, false).catch((e: Error) => {
-      Alert.alert("Couldn't remove this story", e.message);
+      dialog.notify("Couldn't remove this story", e.message);
       load();
     });
   };

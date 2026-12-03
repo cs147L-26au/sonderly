@@ -7,16 +7,19 @@ export type Prompt = {
   theme: Theme;
   question: string;
   is_active: boolean;
+  /** Who wrote it, for prompts people write themselves. Null for ours. */
+  created_by: string | null;
   created_at: string;
 };
 
-/** All active prompts for a theme, oldest first. */
+/** All of our (the team's) active prompts for a theme, oldest first. People's own prompts are left out. */
 export async function getPromptsForTheme(theme: Theme): Promise<Prompt[]> {
   const { data, error } = await supabase
     .from("prompts")
     .select("*")
     .eq("theme", theme)
     .eq("is_active", true)
+    .is("created_by", null)
     .order("created_at");
   if (error) throw new Error(`Couldn't load prompts: ${error.message}`);
   return data;

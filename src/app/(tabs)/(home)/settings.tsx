@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from "react-native";
 
 import { Breadcrumbs } from "../../../components/Breadcrumbs";
+import { useDialog, type Dialogs } from "../../../components/Dialog";
 import { IconButton } from "../../../components/IconButton";
 import { BackIcon, ForwardIcon } from "../../../components/icons";
 import { ScreenHeader } from "../../../components/ScreenHeader";
@@ -15,7 +16,7 @@ import { logOut } from "../../../data/auth";
 import { getMyProfile } from "../../../data/profiles";
 import { getUserPreferences } from "../../../data/userPreferences";
 import { useUserId } from "../../../lib/auth";
-import { useTour } from "../../../lib/tour";
+import { useTour, type TourName } from "../../../lib/tour";
 
 function SettingsRow({ label, value, onPress, action = false, busy = false }: {
   label: string;
@@ -60,6 +61,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const userId = useUserId();
   const { startTour } = useTour();
+  const dialog = useDialog();
   const [loggingOut, setLoggingOut] = useState(false);
   const logoutPending = useRef(false);
 
@@ -138,10 +140,11 @@ export default function SettingsScreen() {
         </View>
         <View style={{ gap: spacing.xs }}>
           <Text accessibilityRole="header" style={heading}>EXPERIENCE</Text>
-          <SettingsRow label="Replay tour" onPress={() => {
+          <SettingsRow label="Replay tour" onPress={() => chooseTour(dialog.choose, (choice) => {
             router.dismissAll();
-            startTour("basics");
-          }} />
+            if (choice.startAt) router.navigate(choice.startAt);
+            startTour(choice.tour);
+          })} />
         </View>
         <View style={{ gap: spacing.xs }}>
           <Text accessibilityRole="header" style={heading}>ABOUT</Text>
@@ -160,4 +163,19 @@ export default function SettingsScreen() {
       </ScrollView>
     </View>
   );
+}
+
+type TourChoice = { label: string; tour: TourName; startAt?: "/share" };
+
+const TOUR_CHOICES: TourChoice[] = [
+  { label: "Part 1: Getting around", tour: "basics" },
+  { label: "Part 2: Sharing a story", tour: "recording", startAt: "/share" },
+  { label: "Part 3: Replies", tour: "replies" },
+];
+
+/** Asks which part of the tour to replay, then hands the choice to `start` (Part 2 starts on the Share tab). */
+async function chooseTour(choose: Dialogs["choose"], start: (choice: TourChoice) => void) {
+  const i = await choose({ title: "Replay tour", options: TOUR_CHOICES.map((c) => c.label) });
+  const choice = i === null ? undefined : TOUR_CHOICES[i];
+  if (choice) start(choice);
 }

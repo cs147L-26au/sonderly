@@ -15,7 +15,12 @@ import { seededRandom } from "./random";
 
 export const SLOTS_PER_PAGE = 8;
 
-/** Space each star and its label take up (the star is centered at the top). */
+/**
+ * Space each star and its label take up (the star is centered at the top).
+ * STAR_SIZE is the usual star; stars are drawn smaller or bigger by how long
+ * the story is (src/lib/starSize.ts), but spots are spaced for this size so
+ * they never move.
+ */
 export const STAR_SIZE = 64;
 export const LABEL_WIDTH = 112;
 const ITEM_HEIGHT = STAR_SIZE + 22;

@@ -36,7 +36,6 @@ const ROUTE_LABELS: Record<string, string> = {
   "story/[id]": "Story",
   "reply/[id]": "Reply",
   "comments/[id]": "Comments",
-  "thread/[id]": "Conversation",
   "galaxy/[id]": "Galaxy",
   record: "Your story",
 };
