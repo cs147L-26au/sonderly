@@ -17,6 +17,8 @@ type Props = {
   /** Usually an IconButton, e.g. the notification bell. */
   left?: ReactNode;
   right?: ReactNode;
+  sideWidth?: number;
+  wrapTitle?: boolean;
 };
 
 /**
@@ -31,7 +33,7 @@ type Props = {
  * It also names the page for the breadcrumbs that pages show directly below
  * it, on the sky (src/components/Breadcrumbs.tsx).
  */
-export function ScreenHeader({ title, crumb, left, right }: Props) {
+export function ScreenHeader({ title, crumb, left, right, sideWidth = minTouchTarget, wrapTitle = false }: Props) {
   const insets = useSafeAreaInsets();
   useBreadcrumbTitle(crumb ?? title);
 
@@ -46,11 +48,11 @@ export function ScreenHeader({ title, crumb, left, right }: Props) {
       }}
     >
       {/* Fixed-width sides keep the title centered even if one side is empty */}
-      <View style={{ width: minTouchTarget, alignItems: "flex-start" }}>{left}</View>
-      <Text style={[typography.header, { flex: 1, textAlign: "center" }]} accessibilityRole="header" numberOfLines={1}>
+      <View style={{ width: sideWidth, alignItems: "flex-start" }}>{left}</View>
+      <Text style={[typography.header, { flex: 1, textAlign: "center" }]} accessibilityRole="header" numberOfLines={wrapTitle ? undefined : 1}>
         {title}
       </Text>
-      <View style={{ width: minTouchTarget, alignItems: "flex-end" }}>{right}</View>
+      <View style={{ width: sideWidth, alignItems: "flex-end" }}>{right}</View>
     </View>
   );
 }

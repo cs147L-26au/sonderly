@@ -114,8 +114,8 @@ export function Breadcrumbs({ disabled = false }: { disabled?: boolean }) {
       showsHorizontalScrollIndicator={false}
       // Long trails: keep the page you're on in view.
       onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
-      // Only as tall as its line, on the sky (no background of its own).
-      style={{ flexGrow: 0 }}
+      // Reserve the full caption line and padding above the screen's scrollable content.
+      style={{ flexGrow: 0, flexShrink: 0, minHeight: typography.caption.lineHeight + spacing.xs * 2 }}
       contentContainerStyle={{ alignItems: "center", paddingHorizontal: spacing.md, paddingVertical: spacing.xs }}
       accessibilityRole="toolbar"
       accessibilityLabel="Where you are"

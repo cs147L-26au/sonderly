@@ -1,17 +1,16 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import { SkyTopicFilter, topicsParam, useSkyTopics } from "../../../components/FilterChips";
 import { IconButton } from "../../../components/IconButton";
-import { NotificationIcon, SaveIcon } from "../../../components/icons";
+import { NotificationIcon, SaveIcon, SettingsIcon } from "../../../components/icons";
 import { ScreenHeader } from "../../../components/ScreenHeader";
 import { SkyBackground } from "../../../components/SkyBackground";
 import { StorySky } from "../../../components/StorySky";
 import { colors } from "../../../constants/colors";
 import { spacing } from "../../../constants/spacing";
 import { typography } from "../../../constants/typography";
-import { logOut } from "../../../data/auth";
 import { getUnreadCommentCounts } from "../../../data/notifications";
 import { getSkyStories, type SkyStory } from "../../../data/stories";
 import { useUserId } from "../../../lib/auth";
@@ -49,6 +48,8 @@ export default function YourStoriesScreen() {
       <SkyBackground />
       <ScreenHeader
         title="Your Stories"
+        wrapTitle
+        sideWidth={88}
         left={
           <TourTarget id="home-bell">
             <IconButton
@@ -56,7 +57,6 @@ export default function YourStoriesScreen() {
               label={hasUnread ? "Notifications, new comments or replies" : "Notifications"}
               onPress={() => router.push("/activity")}
             />
-            {/* A red dot on the bell while any comment is unread */}
             {hasUnread && (
               <View
                 pointerEvents="none"
@@ -76,14 +76,26 @@ export default function YourStoriesScreen() {
           </TourTarget>
         }
         right={
-          <TourTarget id="home-saved">
+          <View style={{ flexDirection: "row" }}>
+            <TourTarget id="home-saved">
+              <IconButton
+                icon={SaveIcon}
+                label="Saved stories"
+                onPress={() =>
+                  router.push({
+                    pathname: "/saved",
+                    params: { topics: topicsParam(topics.selected) },
+                  })
+                }
+              />
+            </TourTarget>
+
             <IconButton
-              icon={SaveIcon}
-              label="Saved stories"
-              // Saved Stories opens with the same topics on.
-              onPress={() => router.push({ pathname: "/saved", params: { topics: topicsParam(topics.selected) } })}
+              icon={SettingsIcon}
+              label="Settings"
+              onPress={() => router.push("/settings")}
             />
-          </TourTarget>
+          </View>
         }
       />
 
@@ -108,16 +120,6 @@ export default function YourStoriesScreen() {
             />
           </>
         )}
-
-        {/* TEMPORARY for testing: remove once there's a settings screen */}
-        <Pressable
-          onPress={() => logOut().catch((e: Error) => setError(e.message))}
-          accessibilityRole="button"
-          hitSlop={12}
-          style={{ position: "absolute", bottom: spacing.md, alignSelf: "center" }}
-        >
-          <Text style={[typography.button, { color: colors.blush }]}>Log out</Text>
-        </Pressable>
       </TourTarget>
     </View>
   );
