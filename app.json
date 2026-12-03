@@ -16,7 +16,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#FA8B99"
       },
       "package": "edu.stanford.cs147l.au2026.sonderly",
       "permissions": [
