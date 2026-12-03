@@ -72,6 +72,32 @@ export async function isUsernameAvailable(username: string): Promise<boolean> {
   if (error) throw new Error(`Couldn't check that username: ${error.message}`);
   return data === true;
 }
+/** Changes the signed-in user's username after validating that it is available. */
+export async function updateUsername(userId: string, value: string): Promise<Profile> {
+  const username = value.trim().toLowerCase();
+
+  const problem = usernameProblem(username);
+  if (problem) throw new Error(problem);
+
+  const current = await getMyProfile(userId);
+  if (current?.username === username) return current;
+
+  if (!(await isUsernameAvailable(username))) {
+    throw new UsernameTakenError(username);
+  }
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ username })
+    .eq("id", userId)
+    .select("*")
+    .single();
+
+  if (error?.code === "23505") throw new UsernameTakenError(username);
+  if (error) throw new Error(`Couldn't update your username: ${error.message}`);
+
+  return data;
+}
 
 export class UsernameTakenError extends Error {
   constructor(username: string) {

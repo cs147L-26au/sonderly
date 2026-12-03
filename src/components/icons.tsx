@@ -36,6 +36,7 @@ export {
   Trash as TrashIcon,
   Compass as ExploreIcon,
   Ellipsis as MoreIcon,
+  Settings as SettingsIcon,
   FileText as TranscriptIcon,
   X as CloseIcon,
   Search as SearchIcon,
