@@ -140,3 +140,29 @@ export async function requestWelcomeReply(): Promise<string | null> {
   // The comment's id, or null if @sonderly isn't set up (or you have no story).
   return (data as string | null) ?? null;
 }
+
+/**
+ * Deletes one of your own comments for good, with its notification. For a
+ * voice comment, its recording is removed from storage too. Messages that
+ * quoted it stay, without the quote. (Replies made under it in the older
+ * one-conversation-per-comment style are removed with it.)
+ */
+export async function deleteComment(commentId: string): Promise<void> {
+  // Find the recording first: once the row is gone, so is its path.
+  const { data: row, error: findError } = await supabase
+    .from("comments")
+    .select("audio_path")
+    .eq("id", commentId)
+    .maybeSingle();
+  if (findError) throw new Error(`Couldn't delete this comment: ${findError.message}`);
+
+  const { error } = await supabase.from("comments").delete().eq("id", commentId);
+  if (error) throw new Error(`Couldn't delete this comment: ${error.message}`);
+
+  // The comment is already gone for everyone; a leftover file is only a warning.
+  const audioPath = (row as { audio_path: string | null } | null)?.audio_path;
+  if (audioPath) {
+    const { error: fileError } = await supabase.storage.from(AUDIO_BUCKET).remove([audioPath]);
+    if (fileError) console.warn(`Comment ${commentId} deleted, but its recording wasn't:`, fileError.message);
+  }
+}
