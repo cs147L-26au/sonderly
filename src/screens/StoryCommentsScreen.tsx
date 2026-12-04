@@ -17,6 +17,7 @@ import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 
 import { Breadcrumbs } from "../components/Breadcrumbs";
+import { useDialog } from "../components/Dialog";
 import { IconButton } from "../components/IconButton";
 import { BackIcon } from "../components/icons";
 import { PrimaryButton } from "../components/PrimaryButton";
@@ -26,6 +27,7 @@ import { Message } from "../components/ThreadMessage";
 import { colors } from "../constants/colors";
 import { radius, spacing } from "../constants/spacing";
 import { typography } from "../constants/typography";
+import { deleteComment } from "../data/comments";
 import { getStoryThread, markStoryThreadRead, type StoryThread, type ThreadMessage } from "../data/threads";
 import { useUserId } from "../lib/auth";
 
@@ -72,6 +74,38 @@ export default function StoryCommentsScreen() {
           ),
         },
     );
+
+  const dialog = useDialog();
+  /** Asks first, then deletes one of your messages and takes it off the list. */
+  const confirmDelete = async (message: ThreadMessage) => {
+    const ok = await dialog.confirm({
+      title: "Delete your message?",
+      message:
+        message.kind === "voice"
+          ? "Your voice message and its recording will be removed for everyone. This can't be undone."
+          : "It will be removed for everyone. This can't be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
+    // Take it off right away; reload to put things right if deleting fails.
+    setThread((t) =>
+      t
+        ? {
+            ...t,
+            messages: t.messages
+              .filter((m) => m.id !== message.id)
+              // Messages that quoted it lose the quote, like in the database.
+              .map((m) => (m.replyToId === message.id ? { ...m, replyToId: null } : m)),
+          }
+        : t,
+    );
+    try {
+      await deleteComment(message.id);
+    } catch (e) {
+      dialog.notify("Couldn't delete your message", e instanceof Error ? e.message : String(e));
+    }
+    load(); // also picks up anything removed with it
+  };
 
   const messages = thread?.messages ?? [];
   /** Where each message is, for quotes. */
@@ -154,6 +188,7 @@ export default function StoryCommentsScreen() {
                   onTranscriptFixed={
                     item.authorId === userId ? (transcript) => showFixedTranscript(item.id, transcript) : undefined
                   }
+                  onDelete={item.authorId === userId ? () => confirmDelete(item) : undefined}
                 />
               );
             }}

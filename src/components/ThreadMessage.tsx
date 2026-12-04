@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { LayoutAnimation, Pressable, Text, View } from "react-native";
 
-import { PauseIcon, PlayIcon, ReplyIcon, TranscriptIcon, WriteIcon } from "./icons";
+import { PauseIcon, PlayIcon, ReplyIcon, TranscriptIcon, TrashIcon, WriteIcon } from "./icons";
 import { ScrubBar } from "./ScrubBar";
 import { TranscriptEditor } from "./TranscriptEditor";
 import { colors } from "../constants/colors";
@@ -40,6 +40,7 @@ export function Message({
   quoteIsMine,
   onQuotePress,
   onReply,
+  onDelete,
   onTranscriptFixed,
 }: {
   message: ThreadMessage;
@@ -52,6 +53,8 @@ export function Message({
   onQuotePress?: () => void;
   /** Reply to this message. Missing if you can't reply in this conversation. */
   onReply?: () => void;
+  /** Your own message: delete it (the screen asks to confirm first). Missing for others' messages. */
+  onDelete?: () => void;
   /** Your own voice message: called after you fix its transcript. Missing for others' messages. */
   onTranscriptFixed?: (transcript: string) => void;
 }) {
@@ -115,6 +118,8 @@ export function Message({
           </View>
         )}
       </View>
+      {/* Actions under the bubble: Reply, and Delete on your own messages. */}
+      <View style={{ flexDirection: "row", gap: spacing.md }}>
       {onReply && (
         <Pressable
           onPress={onReply}
@@ -133,6 +138,25 @@ export function Message({
           <Text style={typography.caption}>Reply</Text>
         </Pressable>
       )}
+      {onDelete && (
+        <Pressable
+          onPress={onDelete}
+          hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Delete your message"
+          style={({ pressed }) => ({
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.xxs,
+            paddingHorizontal: spacing.xxs,
+            opacity: pressed ? 0.6 : 1,
+          })}
+        >
+          <TrashIcon size={iconSize.sm - 4} color={typography.caption.color} />
+          <Text style={typography.caption}>Delete</Text>
+        </Pressable>
+      )}
+      </View>
     </View>
   );
 }
