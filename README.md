@@ -16,6 +16,63 @@ Scan the QR code with your phone and edit `src/app/index.tsx`. Keep the computer
 and phone on the same network. If the network blocks local connections, try
 `npm start -- --tunnel` and follow any CLI setup prompts.
 
+## Share the prototype with testers (preview build)
+
+The **teaching team makes the preview builds**. Students don't run
+`eas build`. A preview build is a standalone copy of Sonderly with all the code
+built in. It doesn't need a development server or Expo Go. Each build has an
+expo.dev page with an **Install** button and a QR code.
+
+### 1. Get the build links
+
+Once the teaching team has built Sprint 2 (we check it the Monday after the
+deadline), find the builds in one of these ways:
+
+- Sign in at [expo.dev](https://expo.dev) with your invited account and open
+  **cs147l-26au → sonderly → Builds**. Choose the newest **preview** build for
+  each platform and copy the page URL. It looks like
+  `https://expo.dev/accounts/cs147l-26au/projects/sonderly/builds/<build-id>`.
+- Or, from this repo: `npx eas-cli@latest build:list --profile preview --limit 4`.
+- Or ask the teaching team for the links.
+
+### 2. Put them on the project website
+
+In the website repo (`cs147-sonderly`), the **A8 High-fi Prototype** card in
+`src/components/sections/Process.tsx` has a **Prototype** button. Until the
+builds exist, it links to this GitHub repo. After the build, you can change
+`links.prototype` to the build page URL, then rebuild and redeploy the site.
+
+Each new build gets a new link, so **update the website whenever the teaching
+team rebuilds**.
+
+### Who can install it
+
+- **Android:** anyone. Open the link on the phone, tap *Install*, and allow
+  installs from the browser if asked.
+- **iPhone:** only iPhones registered with the class Apple Developer account
+  **before** the build was made (the teaching team's phones are). Other iPhone
+  testers can't install it until the teaching team adds their phone and
+  rebuilds. On iOS 16 or later, turn on **Settings → Privacy & Security →
+  Developer Mode** the first time.
+
+### Before the deadline
+
+The teaching team builds whatever is on `main`, and tests on both iOS and
+Android. Before the deadline:
+
+- Merge everything to `main` and run `npm run typecheck`.
+- Test on **both** an iPhone and an Android phone or emulator in Expo Go or the
+  development build (keyboard behavior, permissions, recording and playback).
+- Make sure the Supabase URL and publishable key are set in the EAS `preview`
+  environment, not just in your local `.env`. You can check with
+  `npx eas-cli@latest env:list --environment preview`.
+
+### Heads-up
+
+All profiles share one app identity. Installing the preview build replaces the
+development app on that phone. Reinstall the development build before going back
+to `npm run start:dev`.
+
 ## The two application files
 
 ```text
