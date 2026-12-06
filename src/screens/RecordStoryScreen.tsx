@@ -24,10 +24,10 @@
  *   confirm before posting. It never appears mid-recording, so a stray tap
  *   can't post an unfinished story.
  * - Your star isn't there until you start recording. It appears small and
- *   grows a little every 10 seconds, reaching the usual star size at 0:30
- *   (see src/lib/starSize.ts). Longer stories keep growing until 0:40. In
- *   your sky, its size steps every 30 seconds of story instead.
- * - Every 10 seconds of recording, a short encouraging message fades in under
+ *   grows a little every 30 seconds, reaching the usual star size at 1:30
+ *   (see src/lib/starSize.ts). Longer stories keep growing until 2:00. The
+ *   star in your sky is the size it reached.
+ * - Every 30 seconds of recording, a short encouraging message fades in under
  *   the star (src/data/recordingMessages.ts), all the way to the end. None
  *   while Photos or Notes covers the star, or while the tour is showing tips.
  * - Photos opens a box in place of the star to add up to 3 photos
@@ -88,7 +88,7 @@ const MAX_RECORDING_SECONDS = 5 * 60;
 /** The usual star size (no photos), same as on the story page. */
 const STAR_SIZE = 160;
 /**
- * Biggest it gets (200, at 0:40; see src/lib/starSize.ts), so long stories
+ * Biggest it gets (200, at 2:00; see src/lib/starSize.ts), so long stories
  * still fit on the page. The same with or without photos, so adding photos
  * never shrinks it; any bigger and it would run into the orbiting photos.
  */

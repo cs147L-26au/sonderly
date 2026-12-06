@@ -1,13 +1,13 @@
 /**
  * The little encouraging messages under your star while you record a story
- * (src/screens/RecordStoryScreen.tsx). One appears every 10 seconds of
+ * (src/screens/RecordStoryScreen.tsx). One appears every 30 seconds of
  * recording, as the star grows, picked at random from the pool for that
  * point and never repeated within one recording.
  *
  * Edit the wording here; the screen doesn't need to change.
  */
 
-/** 0:10 to 0:30, while the star is still growing. */
+/** 0:30 to 1:30, while the star is still growing. */
 const GROWING = [
   "Your star is starting to shine ✨",
   "Look, it's getting brighter",
@@ -18,12 +18,12 @@ const GROWING = [
 ];
 
 /**
- * 0:40, when the star reaches its biggest size. Always this one. Never say
+ * 2:00, when the star reaches its biggest size. Always this one. Never say
  * it's "done" or "full": nothing here should suggest it's time to stop.
  */
 const FULLY_GROWN = "Your star is shining so bright 🌟 keep going";
 
-/** 0:50 onwards. The star has stopped growing, but the messages keep coming. */
+/** 2:30 onwards. The star has stopped growing, but the messages keep coming. */
 const AFTER = [
   "Still shining, keep going",
   "Every word adds to your star",
@@ -33,11 +33,11 @@ const AFTER = [
   "Stories like yours make the sky brighter",
 ];
 
-/** Which 10-second step is the fully grown one (0:40). */
+/** Which 30-second step is the fully grown one (2:00). */
 const FULLY_GROWN_STEP = 4;
 
 /**
- * The message for a 10-second step (1 = 0:10, 2 = 0:20, ...). Skips any in
+ * The message for a 30-second step (1 = 0:30, 2 = 1:00, ...). Skips any in
  * `used` (the ones already shown this recording), unless the pool runs out.
  */
 export function pickRecordingMessage(step: number, used: ReadonlySet<string>): string {
